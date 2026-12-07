@@ -434,7 +434,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.10', APP_DATE = '2026-12-08';
+const APP_VERSION = 'v1.11', APP_DATE = '2026-12-08';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2902,4 +2902,5 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 
 </script>
 <script>if('serviceWorker' in navigator && /^https?:/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>
+<script>(function(){var c='staglog';if(!c||!/^[a-z0-9-]+$/.test(c)||!/\.github\.io$/.test(location.hostname))return;var s=document.createElement('script');s.async=true;s.src='https://gc.zgo.at/count.js';s.setAttribute('data-goatcounter','https://'+c+'.goatcounter.com/count');document.head.appendChild(s);})();</script>
 </body></html>
