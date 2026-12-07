@@ -313,6 +313,20 @@ textarea { min-height: 96px; resize: vertical; }
 .star { color: hsl(42 95% 48%); font-size: 15px; margin-right: 2px; line-height: 1; }
 .mini.star-on { background: hsl(42 95% 48% / .2); border-color: hsl(42 95% 48%); color: var(--ink); }
 .with .mini.dm { flex: none; }
+
+.sec.fold > h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fchev { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; padding: 4px 0; }
+.fchev .chev { display: inline-block; transition: transform .15s; font-size: 12px; opacity: .6; }
+.sec.shut .fchev .chev { transform: rotate(-90deg); }
+.sec.shut > .fbody { display: none; }
+.btrow { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 10px; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line, rgba(128,128,128,.25)); }
+.btrow:last-of-type { border-bottom: 0; }
+.btrow .btl { grid-column: 1 / -1; font-weight: 700; font-size: 13px; }
+.btrow .with .mini { padding: 4px 8px; }
+.btrow > .fld:first-of-type { grid-column: 1 / -1; }
+.btrow .nt { grid-column: auto; }
+.btrow .fld { min-width: 0; }
+.btrow .fld > span { font-size: 11px; }
 .bar h1 { display: flex; align-items: center; gap: 8px; }
 .logo { width: 28px; height: 28px; border-radius: 7px; object-fit: cover; flex: none; }
 </style>
@@ -365,8 +379,8 @@ const toDate = (s) => { const p = s.split('-').map(Number); return new Date(p[0]
 const dayNum = (s) => Math.round(toDate(s).getTime() / 864e5);
 const daysSince = (s) => dayNum(todayStr()) - dayNum(s);
 const fmtD = (s) => {
-  if (!s) return '–';
-  const p = s.split('-');
+  if (!s || !/^\d{4}(-\d{1,2}){0,2}$/.test(String(s))) return '–';
+  const p = String(s).split('-');
   if (p.length < 3) return (p[0] === String(new Date().getFullYear()) ? '' : p[0] + '년 ') + Number(p[1]) + '월';
   return (p[0] === String(new Date().getFullYear()) ? '' : p[0].slice(2) + '.') + p[1] + '.' + p[2];
 };
@@ -375,7 +389,7 @@ const fmtD = (s) => {
 const sortedW = (l) => (l.weights || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 const lastW = (l) => { const w = sortedW(l); return w[w.length - 1] || null; };
 const lastBy = (arr) => (arr || []).reduce((m, x) => (!m || x.date > m.date ? x : m), null);
-const statusOf = (r) => { const s = r.status || 'rearing'; return s === 'forsale' ? 'rearing' : s; };
+const statusOf = (r) => { const s = r.status || 'rearing'; return s === 'given' || s === 'dead' ? s : 'rearing'; };
 function larvaStage(l) {
   if (l.eclosionDate) return '성충';
   if (l.pupaDate) return '용';
@@ -388,6 +402,7 @@ function dueInfo(l) {
   const base = m ? m.date : l.hatchDate;
   if (!base) return { days: null, due: false, m };
   const d = daysSince(base);
+  if (isNaN(d)) return { days: null, due: false, m };
   return { days: d, due: d >= WARN_DAYS, m };
 }
 const refIs = (ref, p) => !!ref && ref.toUpperCase() === p.id.toUpperCase();
@@ -419,7 +434,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.8', APP_DATE = '2026-12-07';
+const APP_VERSION = 'v1.10', APP_DATE = '2026-12-08';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1521,7 +1536,7 @@ function banners() {
   else if (S.slow) h += note('서버 응답이 느려요. 지금 보이는 기록이 최신이 아닐 수 있어요.');
   if (S.mode === 'local' && (S.parents.length || S.larvae.length || S.supplies.length)) {
     const lb = getLB(), dd = lb ? daysSince(lb) : null;
-    if (!lb || dd >= 30) h += note(lb ? '마지막 백업이 ' + dd + '일 전이에요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.' : '아직 백업하지 않았어요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.', '<button class="btn" type="button" data-act="dlg" data-type="data">백업하기</button>');
+    if ((!lb || dd >= 30) && !bkHidden()) h += note(lb ? '마지막 백업이 ' + dd + '일 전이에요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.' : '아직 백업하지 않았어요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.', '<button class="btn" type="button" data-act="dlg" data-type="data">백업하기</button><button class="btn" type="button" data-act="bkno">7일간 닫기</button>');
   }
   if (a2hsAvail()) h += note('홈 화면에 추가하면 앱처럼 바로 열려요.', '<button class="btn" type="button" data-act="dlg" data-type="a2hs">추가 방법</button><button class="btn" type="button" data-act="a2hsno">닫기</button>');
   if (S.parents.concat(S.larvae).some((x) => x.example)) {
@@ -1681,7 +1696,8 @@ function weightChart(l) {
   return lineChart([{ name: l.id, pts: ws.map((w) => ({ x: dayNum(w.date) - ref, y: w.g, t: fmtD(w.date) + ' ' + w.stage })) }], { fx: (v) => 'D+' + v, label: l.id + ' 체중 변화' }) +
     '<p class="hint">가로축 D+0은 ' + (l.hatchDate ? '부화일' : '첫 측정일') + '이에요.</p>';
 }
-function viewLarva(id) {
+function viewLarva(id) { return foldify(viewLarva0(id)); }
+function viewLarva0(id) {
   const l = byId(S.larvae, id);
   if (!l) return notFound('larvae');
   const did = l.id, ws = sortedW(l), di = dueInfo(l);
@@ -1732,7 +1748,8 @@ function broodChart(kids) {
   const ser = rows.map((r) => { const ref = dayNum(r.k.hatchDate || r.ws[0].date); return { name: r.k.id, pts: r.ws.map((w) => ({ x: dayNum(w.date) - ref, y: w.g, t: fmtD(w.date) + ' ' + w.stage })) }; });
   return lineChart(ser, { fx: (v) => 'D+' + v, label: '후손 체중 비교' }) + '<p class="hint">최근 체중이 큰 순서로 최대 6마리를 보여줘요. D+0은 각 유충의 부화일(없으면 첫 측정일)이에요.</p>';
 }
-function viewParent(id) {
+function viewParent(id) { return foldify(viewParent0(id)); }
+function viewParent0(id) {
   const p = byId(S.parents, id);
   if (!p) return notFound('parents');
   const did = p.id, kids = childrenOf(p).sort(cmpId);
@@ -2384,6 +2401,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'qrsave') qrSave();
   else if (a === 'qrcopy') qrCopy();
   else if (a === 'main') mutate(t.dataset.k, t.dataset.id, (o) => { o.main = !o.main; });
+  else if (a === 'bkno') { try { localStorage.setItem('staglog-bkhide', String(Date.now())); } catch (e) { /* ignore */ } render(); }
   else if (a === 'dmode') dmodeToggle($('#' + t.dataset.target), t);
   else if (a === 'pickphoto') { S.photoTarget = { k: t.dataset.k, id: t.dataset.id }; $('#photoIn').click(); }
   else if (a === 'photo') openDlg({ type: 'photo', k: t.dataset.k, id: t.dataset.id, pid: t.dataset.pid });
@@ -2790,9 +2808,9 @@ function qrBottles(l) {
   return out;
 }
 function bottleSec(l) {
-  const id = l.id, rows = [1, 2, 3].map((i) => '<div class="fields" style="margin:0 0 10px">' + dateFld('larvae', id, i + '병 투입일', 'bt' + i + 'Date', l['bt' + i + 'Date']) +
-    fld(i + '병 무게 (g)', inp('larvae', id, 'bt' + i + 'G', 'number', l['bt' + i + 'G'], ' inputmode="decimal" step="0.1" min="0"')) +
-    '<div class="fld" style="grid-column:1/-1"><span>' + i + '병 측정 데이터</span>' + inp('larvae', id, 'bt' + i + 'Note', 'text', l['bt' + i + 'Note'], ' autocomplete="off" placeholder="예: 3령 초기, 체장 5cm, 병 800cc"') + '</div></div>').join('');
+  const id = l.id, rows = [1, 2, 3].map((i) => '<div class="btrow"><div class="btl">' + i + '병</div>' + dateFld('larvae', id, '투입일', 'bt' + i + 'Date', l['bt' + i + 'Date']) +
+    fld('무게 (g)', inp('larvae', id, 'bt' + i + 'G', 'number', l['bt' + i + 'G'], ' inputmode="decimal" step="0.1" min="0"')) +
+    '<div class="fld nt"><span>측정 데이터</span>' + inp('larvae', id, 'bt' + i + 'Note', 'text', l['bt' + i + 'Note'], ' autocomplete="off" placeholder="예: 3령 초기, 5cm"') + '</div></div>').join('');
   return '<section class="sec"><h2>병 기록 <span style="font-weight:500;letter-spacing:0">분양 라벨에 들어가요</span></h2><div class="box" style="padding:12px">' + rows + '<p class="hint" style="margin:0">첫 병·두 번째 병·세 번째 병의 투입일, 무게, 측정 데이터를 적어요. 비워 두면 톱밥 교체 기록과 같은 날의 체중을 자동으로 써요.</p></div></section>';
 }
 function qrLines(kind, r) {
@@ -2852,6 +2870,32 @@ function qrSave() {
 function qrCopy() {
   if (!qrCur) return;
   try { navigator.clipboard.writeText(qrCur.text).then(() => toast('라벨 글을 복사했어요'), () => toast('복사하지 못했어요')); } catch (e) { toast('복사하지 못했어요'); }
+}
+
+var FOLDKEY = 'staglog-fold';
+var FOLDT = ['병 기록', '톱밥 교체', '계통', '개체 정보', '기본 정보', '교배', '산란', '젤리', '후손 유충', '메모'];
+function foldGet() { try { return JSON.parse(localStorage.getItem(FOLDKEY) || '{}') || {}; } catch (e) { return {}; } }
+function foldIsShut(key, empty) { var f = foldGet(); return key in f ? !!f[key] : (key === '병 기록' && empty); }
+function foldify(html) {
+  return html.replace(/<section class="sec"><h2>(병 기록|톱밥 교체|계통(?: \(누대\))?|개체 정보|기본 정보|교배|산란|젤리|후손 유충|메모)( ?[\s\S]*?)<\/h2>([\s\S]*?)<\/section>/g, function (m, t, rest, body) {
+    var key = t.replace(/ \(누대\)/, '');
+    var empty = key === '병 기록' && !/data-f="bt\dDate"[^>]*value="[^"]/.test(body) && !/data-f="bt\dG"[^>]*value="[^"]/.test(body) && !/data-f="bt\dNote"[^>]*value="[^"]/.test(body);
+    var shut = foldIsShut(key, empty);
+    return '<section class="sec fold' + (shut ? ' shut' : '') + '"><h2><button type="button" class="fchev" data-fold="1" data-key="' + key + '" aria-expanded="' + (!shut) + '"><span class="chev">▾</span>' + t + '</button>' + rest + '</h2><div class="fbody">' + body + '</div></section>';
+  });
+}
+function foldToggle(key) {
+  var f = foldGet(), cur = key in f ? !!f[key] : false;
+  var sec = document.querySelector('.fchev[data-key="' + key + '"]');
+  var shut = sec ? sec.closest('.sec').classList.contains('shut') : cur;
+  f[key] = !shut; try { localStorage.setItem(FOLDKEY, JSON.stringify(f)); } catch (e) { /* ignore */ }
+  document.querySelectorAll('.fchev[data-key="' + key + '"]').forEach(function (b) { b.closest('.sec').classList.toggle('shut', !shut); b.setAttribute('aria-expanded', String(shut)); });
+}
+function bkHidden() { try { var t = Number(localStorage.getItem('staglog-bkhide') || 0); return Date.now() - t < 7 * 864e5; } catch (e) { return false; } }
+
+if (typeof document !== 'undefined') {
+document.addEventListener('pointerdown', function (e) { var b = e.target.closest && e.target.closest('.fchev'); if (b) { e.preventDefault(); foldToggle(b.dataset.key); } });
+document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.fchev'); if (b && e.detail === 0) foldToggle(b.dataset.key); });
 }
 
 })();
