@@ -298,6 +298,17 @@ textarea { min-height: 96px; resize: vertical; }
 .lrow .lh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .lrow small { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 
+.wf { font-size: 12px; color: hsl(120 40% 30%); background: hsl(120 40% 40% / .14); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.wmap { width: 100%; height: 220px; border: 1px solid var(--line, #8884); border-radius: 10px; margin-top: 8px; }
+.pcbar a.mini { text-decoration: none; }
+.panel label.chk { flex-direction: row; align-items: center; gap: 10px; font-size: 15px; }
+.panel label.chk input { width: 20px; height: 20px; flex: none; }
+.panel .two { align-items: end; }
+.panel label > span { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+#wildfld[hidden] { display: none; }
+.spc { margin: -4px 0 0; }
+.spchip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.panel label > span .mini { min-height: 0; height: 24px; padding: 0 9px; font-size: 12px; line-height: 1; }
 .st-badge.dead { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); text-decoration: line-through; }
 .star { color: hsl(42 95% 48%); font-size: 15px; margin-right: 2px; line-height: 1; }
 .mini.star-on { background: hsl(42 95% 48% / .2); border-color: hsl(42 95% 48%); color: var(--ink); }
@@ -320,7 +331,7 @@ textarea { min-height: 96px; resize: vertical; }
 
 const WARN_DAYS = 60;
 const STAGES = ['1령', '2령', '3령', '전용'];
-const SPECIES0 = ['넓적사슴벌레', '톱사슴벌레', '왕사슴벌레', '왕사슴벌레 극태', '애사슴벌레', '장수풍뎅이', '말레이키론장수풍뎅이'];
+const SPECIES0 = ['넓적사슴벌레', '톱사슴벌레', '왕사슴벌레', '왕사슴벌레 극태', '애사슴벌레', '참사슴벌레', '걍사슴벌레', '장수풍뎅이'];
 const STG_VAR = { '미측정': '--st-0', '1령': '--st-1', '2령': '--st-2', '3령': '--st-3', '전용': '--st-3', '용': '--st-p', '성충': '--st-a' };
 const SEX = { M: '♂', F: '♀', '': '' };
 const STATUS = { rearing: '사육중', given: '분양 완료', dead: '젤리별 (폐사)' };
@@ -383,7 +394,7 @@ const refIs = (ref, p) => !!ref && ref.toUpperCase() === p.id.toUpperCase();
 const childrenOf = (p) => S.larvae.filter((l) => refIs(l.motherId, p) || refIs(l.fatherId, p));
 const kidParents = (p) => S.parents.filter((x) => refIs(x.sireId, p) || refIs(x.damId, p));
 function speciesList() {
-  const set = new Set(SPECIES0);
+  const set = new Set(SPECIES0.concat((S.speciesPref && S.speciesPref.custom) || []));
   S.parents.concat(S.larvae).forEach((x) => x.species && set.add(x.species));
   return Array.from(set);
 }
@@ -408,7 +419,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.3', APP_DATE = '2026-12-06';
+const APP_VERSION = 'v1.6', APP_DATE = '2026-12-07';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -434,7 +445,7 @@ function idbRun(store, mode, fn) {
     tx.onabort = () => rej(tx.error);
   }));
 }
-const bookObj = () => ({ parents: S.parents, larvae: S.larvae, supplies: S.supplies, savedAt: Date.now() });
+const bookObj = () => ({ parents: S.parents, larvae: S.larvae, supplies: S.supplies, speciesPref: S.speciesPref || { custom: [], hidden: [] }, savedAt: Date.now() });
 let saveT = 0, saveBusy = Promise.resolve();
 function saveLocal() { clearTimeout(saveT); saveT = setTimeout(flushSave, 120); }
 function flushSave() {
@@ -484,7 +495,7 @@ async function loadLocal() {
       }
     } catch (e) { /* ignore */ }
   }
-  if (j) { S.parents = j.parents || []; S.larvae = j.larvae || []; S.supplies = j.supplies || []; }
+  if (j) { S.parents = j.parents || []; S.larvae = j.larvae || []; S.supplies = j.supplies || []; S.speciesPref = j.speciesPref || { custom: [], hidden: [] }; }
   S.ready = { parents: 1, larvae: 1, supplies: 1 };
   try { if (navigator.storage && navigator.storage.persist) S.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { /* ignore */ }
 }
@@ -496,7 +507,7 @@ async function backupData() {
   S.parents.concat(S.larvae).forEach((r) => (r.photos || []).forEach((p) => refs.push(p.id)));
   const photos = {};
   for (const id of refs) { const d = await phGet(id); if (d) photos[id] = d; }
-  const obj = { app: BK_APP, version: 6, appVersion: APP_VERSION, exportedAt: new Date().toISOString(), parents: S.parents, larvae: S.larvae, supplies: S.supplies, photos: photos };
+  const obj = { app: BK_APP, version: 6, appVersion: APP_VERSION, exportedAt: new Date().toISOString(), parents: S.parents, larvae: S.larvae, supplies: S.supplies, speciesPref: S.speciesPref || { custom: [], hidden: [] }, photos: photos };
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
   if (await saveFile('rearing-backup_' + todayStr() + '.json', bytes, 'application/json')) { setLB(todayStr()); render(); toast('백업 파일을 저장했어요'); }
 }
@@ -521,7 +532,7 @@ async function applyRestore() {
     for (const k of Object.keys(o.photos)) await phSet(k, o.photos[k]);
   } catch (e) { wErr(e); return; }
   photoCache.clear();
-  S.parents = o.parents; S.larvae = o.larvae; S.supplies = o.supplies;
+  S.parents = o.parents; S.larvae = o.larvae; S.supplies = o.supplies; if (o.speciesPref) S.speciesPref = o.speciesPref;
   ensureMirrors();
   await flushSave();
   location.hash = '#home';
@@ -825,13 +836,13 @@ const PE_ROLE = { sire: '아비', dam: '어미' };
 const peLabel = (path) => path.split('.').map((k) => PE_ROLE[k]).join('의 ');
 function peClone(n, depth) {
   if (!n || depth < 1) return null;
-  const c = { id: String(n.id == null ? '' : n.id).slice(0, 40), species: n.species || '', size: n.size || null, mandL: n.mandL || null, mandR: n.mandR || null, line: n.line || '', gen: genNum(n.gen) };
+  const c = { id: String(n.id == null ? '' : n.id).slice(0, 40), species: n.species || '', size: n.size || null, mandL: n.mandL || null, mandR: n.mandR || null, line: n.line || '', gen: genNum(n.gen), wild: !!n.wild };
   c.sire = peClone(n.sire, depth - 1); c.dam = peClone(n.dam, depth - 1);
   return c;
 }
 function peClean(n, depth, sex) {
   if (!n || typeof n !== 'object' || depth < 1) return null;
-  const c = { id: String(n.id == null ? '' : n.id).trim().slice(0, 40), sex: sex, species: String(n.species || '').trim().slice(0, 40), size: normNum(n.size, 5, 200), mandL: normNum(n.mandL, 1, 60), mandR: normNum(n.mandR, 1, 60), line: lineStr(n.line), gen: genNum(n.gen) };
+  const c = { id: String(n.id == null ? '' : n.id).trim().slice(0, 40), sex: sex, species: String(n.species || '').trim().slice(0, 40), size: normNum(n.size, 5, 200), mandL: normNum(n.mandL, 1, 60), mandR: normNum(n.mandR, 1, 60), line: lineStr(n.line), gen: genNum(n.gen), wild: /^\s*w/i.test(String(n.gen == null ? '' : n.gen)) || n.wild === true };
   c.sire = peClean(n.sire, depth - 1, 'M'); c.dam = peClean(n.dam, depth - 1, 'F');
   return (c.id || c.species || c.size || c.mandL || c.mandR || c.line || c.gen != null || c.sire || c.dam) ? c : null;
 }
@@ -863,8 +874,8 @@ function peSync() {
 function peNodeHTML(path, node, tier) {
   const n = node || {}, isSire = /sire$/.test(path);
   const sum = (isSire ? '♂ ' : '♀ ') + peLabel(path) + (n.id ? ' · ' + esc(n.id) : '') + ' <span class="g">' + GEN[tier - 1] + '</span>';
-  const f = (k, ph, dec) => '<label><span>' + ph + '</span><input data-pe="' + path + '|' + k + '" type="text" inputmode="' + (dec ? 'decimal' : 'text') + '" value="' + esc(n[k] == null ? '' : n[k]) + '" placeholder="' + ph + '" aria-label="' + esc(peLabel(path) + ' ' + ph) + '" autocomplete="off"></label>';
-  let h = '<details class="pe"' + (tier === 1 || node ? ' open' : '') + '><summary>' + sum + '</summary><div class="pegrid">' + f('id', '이름·번호') + f('species', '종') + f('size', '크기 mm', 1) + f('mandL', '악폭 좌', 1) + f('mandR', '악폭 우', 1) + f('line', '혈통 (예: 마리오)') + f('gen', '세대 (F 숫자)', 1) + '</div>';
+  const f = (k, ph, dec) => '<label><span>' + ph + '</span><input data-pe="' + path + '|' + k + '" type="text" inputmode="' + (dec ? 'decimal' : 'text') + '" value="' + esc(k === 'gen' && n.wild ? 'WF0' : (n[k] == null ? '' : n[k])) + '" placeholder="' + ph + '" aria-label="' + esc(peLabel(path) + ' ' + ph) + '" autocomplete="off"></label>';
+  let h = '<details class="pe"' + (tier === 1 || node ? ' open' : '') + '><summary>' + sum + '</summary><div class="pegrid">' + f('id', '이름·번호') + f('species', '종') + f('size', '크기 mm', 1) + f('mandL', '악폭 좌', 1) + f('mandR', '악폭 우', 1) + f('line', '혈통 (예: 마리오)') + f('gen', '세대 (F 숫자, 채집은 WF0)', 1) + '</div>';
   if (tier < 4) h += peNodeHTML(path + '.sire', n.sire, tier + 1) + peNodeHTML(path + '.dam', n.dam, tier + 1);
   return h + '</details>';
 }
@@ -1018,7 +1029,7 @@ function pcBox(o, x, y) {
 }
 function pcHTML(rec, lin) {
   const md = mandOf(rec);
-  const root = { n: { id: rec.id, sex: rec.sex || '', species: rec.species || '', size: lenOf(rec), ratio: md && md.ratio != null ? md.ratio : null, own: true, line: rec.line || '', gen: rec.gen == null ? null : rec.gen, sire: lin.sire, dam: lin.dam }, role: '', g: 0, kids: [pcBuild(lin.sire, 'sire', 1), pcBuild(lin.dam, 'dam', 1)] };
+  const root = { n: { id: rec.id, sex: rec.sex || '', species: rec.species || '', size: lenOf(rec), ratio: md && md.ratio != null ? md.ratio : null, own: true, line: rec.line || '', wild: !!rec.wild, gen: rec.gen == null ? null : rec.gen, sire: lin.sire, dam: lin.dam }, role: '', g: 0, kids: [pcBuild(lin.sire, 'sire', 1), pcBuild(lin.dam, 'dam', 1)] };
   root.rows = root.kids[0].rows + root.kids[1].rows;
   pcPlace(root, { row: 0 });
   let maxG = 0;
@@ -1118,14 +1129,15 @@ function blCalc(n) {
     const ks = [s && s.gen, d && d.gen].filter((x) => x != null);
     if (ks.length) { gen = Math.max.apply(null, ks) + 1; genAuto = true; }
   }
-  return { line: line, gen: gen, mate: mate, lineAuto: lineAuto, genAuto: genAuto, sire: s, dam: d };
+  if (n.wild) { gen = 0; genAuto = false; }
+  return { line: line, gen: gen, mate: mate, lineAuto: lineAuto, genAuto: genAuto, sire: s, dam: d, wild: !!n.wild };
 }
 function blOf(rec) {
   if (!rec) return blCalc(null);
   const l = lineageOf(rec, 4);
-  return blCalc({ line: rec.line, gen: rec.gen, sire: l.sire, dam: l.dam });
+  return blCalc({ line: rec.line, gen: rec.gen, wild: rec.wild, sire: l.sire, dam: l.dam });
 }
-const blName = (b) => (b.line ? b.line : '혈통 미상') + (b.gen != null ? ' F' + b.gen : '');
+const blName = (b) => (b.wild ? (b.line ? b.line + ' ' : '') + 'WF0' : (b.line ? b.line : '혈통 미상') + (b.gen != null ? ' F' + b.gen : ''));
 const MATE = { in: 'In-line', out: 'Out-line', none: '무혈 교배' };
 function blHue(line) { let h = 0; for (const ch of String(line)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }
 function blColor(line) {
@@ -1163,8 +1175,8 @@ function blFields(kind, rec) {
   const auto = (b.lineAuto || b.genAuto) ? '<p class="hint" style="margin:4px 0 0">자동 계산: ' + esc(blName(b)) + (b.mate ? ' · ' + MATE[b.mate] : '') + ' (부모 정보로 이어받았어요. 직접 입력하면 그 값이 우선해요.)</p>' : '';
   return '<div class="fld" style="grid-column:1/-1"><span>혈통 (라인)</span>' + inp(kind, id, 'line', 'text', rec.line, ' autocomplete="off" placeholder="예: 마리오 · 비워 두면 부모 혈통에서 이어받아요"') +
     '<div class="pcbar" style="margin:6px 0 0">' + chips + '</div></div>' +
-    '<div class="fld"><span>세대 (F)</span><select id="d-gen" data-k="' + kind + '" data-id="' + esc(id) + '" data-f="gen" data-t="num">' + gopts + '</select></div>' +
-    '<div class="fld" style="grid-column:1/-1">' + auto + '<p class="hint" style="margin:4px 0 0">F0은 처음 들여온 세대이고, 자식은 F1, F2…로 이어져요. 부모 혈통이 같으면 In-line, 다르면 Out-line으로 표시해요.</p></div>';
+    (rec.wild ? '<div class="fld"><span>세대</span><b>WF0 (채집 개체)</b></div>' : '<div class="fld"><span>세대 (F)</span><select id="d-gen" data-k="' + kind + '" data-id="' + esc(id) + '" data-f="gen" data-t="num">' + gopts + '</select></div>') +
+    '<div class="fld" style="grid-column:1/-1">' + auto + '<p class="hint" style="margin:4px 0 0">분양받은 개체는 받은 세대를 F로 적고, 자식은 F1, F2…로 이어져요. 부모 혈통이 같으면 In-line, 다르면 Out-line으로 표시해요.</p></div>' + catchBlock(kind, rec);
 }
 // 혈통(라인)별 발현 요약 (홈)
 function lineStatsHTML() {
@@ -1371,7 +1383,7 @@ const ownParent = (id) => byId(S.parents, id);
 function pnode(src, depth) {
   if (!src) return null;
   const mine = ownParent(src.id);
-  const n = { line: src.line || '', gen: src.gen == null ? null : src.gen, id: src.id, sex: src.sex || '', species: src.species || '', size: src.size || null, mandL: src.mandL || null, mandR: src.mandR || null, eclosionDate: src.eclosionDate || '', source: src.source || '', own: !!mine && mine === src };
+  const n = { wild: !!src.wild, catchPlace: src.catchPlace || '', line: src.line || '', gen: src.gen == null ? null : src.gen, id: src.id, sex: src.sex || '', species: src.species || '', size: src.size || null, mandL: src.mandL || null, mandR: src.mandR || null, eclosionDate: src.eclosionDate || '', source: src.source || '', own: !!mine && mine === src };
   const md = mandOf(src);
   n.ratio = md && md.ratio != null ? md.ratio : (src.ratio || null);
   if (depth > 1) { const l = lineageOf(src, depth - 1); n.sire = l.sire; n.dam = l.dam; }
@@ -1564,7 +1576,7 @@ function matchQ(x, q) {
   q = String(q || '').trim().toLowerCase();
   if (!q) return true;
   const nq = normQ(q);
-  const hay = linIds(x.lineage).concat([blOf(x).line, x.line, x.id, x.species, x.motherId, x.fatherId, x.sireId, x.damId, x.source, x.givenTo, x.origin && x.origin.id, x.origin && x.origin.nick]);
+  const hay = linIds(x.lineage).concat([blOf(x).line, x.line, x.id, x.species, x.motherId, x.fatherId, x.sireId, x.damId, x.source, x.catchPlace, x.catchNote, x.givenTo, x.origin && x.origin.id, x.origin && x.origin.nick]);
   return hay.some((f) => {
     if (!f) return false;
     const s = String(f).toLowerCase();
@@ -1586,7 +1598,7 @@ function larvaRow(l) {
   if (l.eclosionDate) age = '우화 ' + fmtD(l.eclosionDate);
   else if (l.pupaDate) age = '용화 ' + fmtD(l.pupaDate);
   else if (l.hatchDate) age = '부화 ' + fmtD(l.hatchDate) + ' (' + daysSince(l.hatchDate) + '일)';
-  const r2 = [l.species ? esc(l.species) : '', l.motherId ? '어미 ' + esc(l.motherId) : '', age].filter(Boolean).join(' · ');
+  const r2 = [l.species ? esc(l.species) : '', l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
   const di = dueInfo(l);
   let r3 = '';
   if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + di.days + '일 경과' : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
@@ -1632,7 +1644,7 @@ function larvaListHTML() {
 function parentRow(p) {
   const kids = childrenOf(p).length;
   const pr = lastBy(p.pairings), sp = lastBy(p.spawns);
-  const r2 = [p.purchaseDate ? '구입 ' + fmtD(p.purchaseDate) : '', p.source ? esc(p.source) : '', kids ? '후손 ' + kids + '마리' : ''].filter(Boolean).join(' · ');
+  const r2 = [p.purchaseDate ? '구입 ' + fmtD(p.purchaseDate) : '', p.source ? esc(p.source) : '', isWild(p) ? esc('채집 ' + (p.catchPlace || '') + (p.catchDate ? ' ' + fmtD(p.catchDate) : '')) : '', kids ? '후손 ' + kids + '마리' : ''].filter(Boolean).join(' · ');
   const r3 = [pr ? '교배 ' + fmtD(pr.date) : '', sp ? '산란 ' + fmtD(sp.date) : ''].filter(Boolean).join(' · ');
   return '<a class="row" href="#parent-' + enc(p.id) + '"><div class="r1">' + thumbHTML(p) + mainStar(p) + '<span class="tag">' + esc(p.id) + '</span><b>' + (SEX[p.sex] || '') + '</b><span>' + esc(p.species || '') + '</span>' + stBadge(p) + exHTML(p) + blChip(blOf(p)) + '</div>' +
     '<div class="rw">' + (p.size ? '<b class="num">' + fmtG(p.size) + '</b><span class="unit">mm</span>' : '<span class="muted">–</span>') + '</div>' +
@@ -1862,15 +1874,15 @@ function dlgHTML(d) {
       '<label><span>아비 ♂</span><select id="f-father" name="father">' + optsHTML(ps.filter((p) => p.sex !== 'F').map(lab), dad, '선택 안 함') + '</select></label></div>' +
       '<div class="two"><label><span>부화일 <button type="button" class="mini dm" data-act="dmode" data-target="f-hatch">월만</button></span><input id="f-hatch" name="hatch" type="date" value="' + todayStr() + '"></label><label><span>마리 수</span><input id="f-count" name="count" type="number" inputmode="numeric" min="1" max="50" value="1"></label></div>' +
       '<label><span>종 (비우면 어미 종을 따라요)</span><input id="f-species" name="species" type="text" list="sp-list" autocomplete="off"></label><datalist id="sp-list">' + speciesList().map((s) => '<option value="' + esc(s) + '">').join('') + '</datalist>' +
-      '<p class="hint" id="idprev">관리번호 <b class="mono">' + esc(ids[0]) + '</b> 부터 부여돼요</p>' + err + acts('추가') + '</form>';
+      spChips() + '<label class="chk"><input type="checkbox" id="f-wild" name="wild"> 채집한 유충 (WF0)</label><div id="wildfld" class="two" hidden><label><span>채집지</span><input id="f-cplace" name="catchPlace" type="text" autocomplete="off" placeholder="채집 유충일 때"></label><label><span>채집일 <button type="button" class="mini dm" data-act="dmode" data-target="f-cdate">월만</button></span><input id="f-cdate" name="catchDate" type="date"></label></div><p class="hint" id="idprev">관리번호 <b class="mono">' + esc(ids[0]) + '</b> 부터 부여돼요</p>' + err + acts('추가') + '</form>';
   }
   if (t === 'newParent') {
     return '<form data-form="newParent"><h2>종충 추가</h2><div class="two"><label><span>관리번호</span><input id="f-id" name="id" type="text" value="' + esc(nextParentId()) + '" autocapitalize="characters" autocomplete="off" required></label>' +
       '<label><span>성별</span><select id="f-sex" name="sex" required><option value="" disabled selected>선택</option><option value="M">♂ 수컷</option><option value="F">♀ 암컷</option></select></label></div>' +
       '<label><span>종</span><input id="f-species" name="species" type="text" list="sp-list" autocomplete="off"></label><datalist id="sp-list">' + speciesList().map((s) => '<option value="' + esc(s) + '">').join('') + '</datalist>' +
-      '<div class="two"><label><span>크기 (mm)</span><input id="f-size" name="size" type="number" inputmode="decimal" step="0.1" min="0"></label><label><span>우화일 <button type="button" class="mini dm" data-act="dmode" data-target="f-eclo">월만</button></span><input id="f-eclo" name="eclosionDate" type="date"></label></div>' +
+      spChips() + '<div class="two"><label><span>크기 (mm)</span><input id="f-size" name="size" type="number" inputmode="decimal" step="0.1" min="0"></label><label><span>우화일 <button type="button" class="mini dm" data-act="dmode" data-target="f-eclo">월만</button></span><input id="f-eclo" name="eclosionDate" type="date"></label></div>' +
       '<div class="two"><label><span>구입일 <button type="button" class="mini dm" data-act="dmode" data-target="f-buy">월만</button></span><input id="f-buy" name="purchaseDate" type="date"></label><label><span>입수 출처</span><input id="f-source" name="source" type="text" autocomplete="off"></label></div>' +
-      '<p class="hint">관리번호는 만든 뒤에 바꿀 수 없어요. 영문, 숫자, 하이픈(-)만 쓸 수 있어요.</p>' + err + acts('추가') + '</form>';
+      '<label class="chk"><input type="checkbox" id="f-wild" name="wild"> 채집한 개체 (WF0)</label><div id="wildfld" class="two" hidden><label><span>채집지</span><input id="f-cplace" name="catchPlace" type="text" autocomplete="off" placeholder="채집 개체일 때"></label><label><span>채집일 <button type="button" class="mini dm" data-act="dmode" data-target="f-cdate">월만</button></span><input id="f-cdate" name="catchDate" type="date"></label></div><p class="hint">관리번호는 만든 뒤에 바꿀 수 없어요. 영문, 숫자, 하이픈(-)만 쓸 수 있어요. 좌표·메모는 만든 뒤 상세 화면에서 넣어요.</p>' + err + acts('추가') + '</form>';
   }
   if (t === 'pair') {
     const p = byId(S.parents, d.id); if (!p) return '';
@@ -2054,10 +2066,10 @@ function buildSheets() {
   const nm = (n) => (n ? n.id + (n.species ? ' ' + n.species : '') : '');
   const lin = (r) => { const l = lineageOf(r, 2); const a = l.sire || {}, b = l.dam || {}; return [nm(l.sire), nm(l.dam), nm(a.sire), nm(a.dam), nm(b.sire), nm(b.dam)]; };
   const out = [];
-  out.push({ name: '종충', rows: [['관리번호', '성별', '종', '크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '구입일', '입수 출처', '우화일', '아비', '어미', '상태', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일']]
-    .concat(P.map((p) => [p.id, sx(p.sex), p.species || '', num(p.size), num(parseFloat(p.mandL)), num(parseFloat(p.mandR)), ratioCell(p), p.purchaseDate || '', p.source || '', p.eclosionDate || '', p.sireId || '', p.damId || '', STATUS[statusOf(p)], p.givenDate || '', p.givenTo || '', p.listNote || '', org(p), p.notes || '', blOf(p).line, blOf(p).gen == null ? '' : 'F' + blOf(p).gen, MATE[blOf(p).mate] || '', p.deadDate || ''])) });
-  out.push({ name: '유충', rows: [['관리번호', '상태', '현재 령', '종', '성별', '어미', '아비', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '최근 체중(g)', '최근 측정일', '마지막 톱밥 교체일', '입수 출처', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일']]
-    .concat(Lr.map((l) => { const w = lastW(l), m = lastBy(l.mats); return [l.id, STATUS[statusOf(l)], larvaStage(l), l.species || '', sx(l.sex), l.motherId || '', l.fatherId || '', l.hatchDate || '', l.pupaDate || '', l.eclosionDate || '', num(l.adultSize), num(parseFloat(l.mandL)), num(parseFloat(l.mandR)), ratioCell(l), w ? w.g : '', w ? w.date : '', m ? m.date : '', l.source || '', l.givenDate || '', l.givenTo || '', l.listNote || '', org(l), l.notes || '', blOf(l).line, blOf(l).gen == null ? '' : 'F' + blOf(l).gen, MATE[blOf(l).mate] || '', l.deadDate || '']; })) });
+  out.push({ name: '종충', rows: [['관리번호', '성별', '종', '크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '구입일', '입수 출처', '우화일', '아비', '어미', '상태', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일', '채집(WF0)', '채집지', '채집일', '위도', '경도']]
+    .concat(P.map((p) => [p.id, sx(p.sex), p.species || '', num(p.size), num(parseFloat(p.mandL)), num(parseFloat(p.mandR)), ratioCell(p), p.purchaseDate || '', p.source || '', p.eclosionDate || '', p.sireId || '', p.damId || '', STATUS[statusOf(p)], p.givenDate || '', p.givenTo || '', p.listNote || '', org(p), p.notes || '', blOf(p).line, blOf(p).gen == null ? '' : 'F' + blOf(p).gen, MATE[blOf(p).mate] || '', p.deadDate || '', p.wild ? 'WF0' : '', p.catchPlace || '', p.catchDate || '', p.catchLat == null ? '' : p.catchLat, p.catchLng == null ? '' : p.catchLng])) });
+  out.push({ name: '유충', rows: [['관리번호', '상태', '현재 령', '종', '성별', '어미', '아비', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '최근 체중(g)', '최근 측정일', '마지막 톱밥 교체일', '입수 출처', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일', '채집(WF0)', '채집지', '채집일', '위도', '경도']]
+    .concat(Lr.map((l) => { const w = lastW(l), m = lastBy(l.mats); return [l.id, STATUS[statusOf(l)], larvaStage(l), l.species || '', sx(l.sex), l.motherId || '', l.fatherId || '', l.hatchDate || '', l.pupaDate || '', l.eclosionDate || '', num(l.adultSize), num(parseFloat(l.mandL)), num(parseFloat(l.mandR)), ratioCell(l), w ? w.g : '', w ? w.date : '', m ? m.date : '', l.source || '', l.givenDate || '', l.givenTo || '', l.listNote || '', org(l), l.notes || '', blOf(l).line, blOf(l).gen == null ? '' : 'F' + blOf(l).gen, MATE[blOf(l).mate] || '', l.deadDate || '', l.wild ? 'WF0' : '', l.catchPlace || '', l.catchDate || '', l.catchLat == null ? '' : l.catchLat, l.catchLng == null ? '' : l.catchLng]; })) });
   const wrows = [['관리번호', '날짜', '령', '체중(g)', '부화 후 일수', '메모']];
   Lr.forEach((l) => sortedW(l).forEach((w) => wrows.push([l.id, w.date, w.stage, w.g, l.hatchDate ? dayNum(w.date) - dayNum(l.hatchDate) : '', w.memo || ''])));
   out.push({ name: '체중기록', rows: wrows });
@@ -2184,7 +2196,7 @@ function viewHome() {
   h += '<div class="tiles">' + tile('larvae', 'rearing', '사육중 유충', rearing.length, due.length ? '교체 시기 ' + due.length + '건' : '교체 시기 없음', due.length > 0) +
     tile('parents', 'rearing', '사육중 종충', nRear(S.parents), '♂ ' + males + ' · ♀ ' + females) +
     tile('larvae', 'given', '분양 완료', givenL.length + givenP.length, '유충 ' + givenL.length + ' · 종충 ' + givenP.length) +
-    tile('larvae', 'dead', '젤리별 (폐사)', deadL.length + deadP.length, '유충 ' + deadL.length + ' · 종충 ' + deadP.length) + '</div>' + mainHome() + spawnHome();
+    tile('larvae', 'dead', '젤리별 (폐사)', deadL.length + deadP.length, '유충 ' + deadL.length + ' · 종충 ' + deadP.length) + '</div>' + mainHome() + wildHome() + spawnHome();
 
   h += '<section class="sec"><h2>지금 할 일</h2>';
   if (!due.length && !weigh.length) h += '<p class="hint">급한 일이 없어요. 톱밥 교체와 체중 측정이 모두 최근에 이뤄졌어요.</p>';
@@ -2266,7 +2278,7 @@ function submitForm(form) {
     const n = Math.max(1, Math.min(50, parseInt(f.count, 10) || 1));
     const sp = (f.species || '').trim() || ((byId(S.parents, mom) || byId(S.parents, dad) || {}).species || '');
     const ids = genLarvaIds(mom, n);
-    ids.forEach((id) => addDoc('larvae', { id: id, motherId: mom, fatherId: dad, species: sp, hatchDate: f.hatch || '', pupaDate: '', eclosionDate: '', sex: '', weights: [], mats: [], status: 'rearing', photos: [], notes: '', createdAt: Date.now() }));
+    ids.forEach((id) => addDoc('larvae', { id: id, motherId: mom, fatherId: dad, species: sp, hatchDate: f.hatch || '', pupaDate: '', eclosionDate: '', sex: '', weights: [], mats: [], status: 'rearing', photos: [], notes: '', createdAt: Date.now(), wild: !!f.wild, gen: f.wild ? 0 : null, catchPlace: (f.catchPlace || '').trim(), catchDate: f.catchDate || '' }));
     closeDlg(); render(); toast(ids[0] + (n > 1 ? ' 외 ' + (n - 1) + '마리 추가됨' : ' 추가됨'));
   } else if (type === 'newParent') {
     const id = normId(f.id);
@@ -2274,7 +2286,7 @@ function submitForm(form) {
     if (byId(S.parents, id)) return err(id + ' 번호가 이미 있어요.');
     const size = parseFloat(f.size);
     addDoc('parents', { id: id, species: (f.species || '').trim(), sex: f.sex, size: size > 0 ? size : null, purchaseDate: f.purchaseDate || '', source: (f.source || '').trim(), eclosionDate: f.eclosionDate || '',
-      pairings: [], spawns: [], jellies: [], sireId: '', damId: '', status: 'rearing', photos: [], notes: '', createdAt: Date.now() });
+      pairings: [], spawns: [], jellies: [], sireId: '', damId: '', status: 'rearing', photos: [], notes: '', createdAt: Date.now(), wild: !!f.wild, gen: f.wild ? 0 : null, catchPlace: (f.catchPlace || '').trim(), catchDate: f.catchDate || '' });
     closeDlg(); render(); toast(id + ' 추가됨');
   } else if (type === 'pair') {
     const self = form.dataset.id, raw = ((f.partner || '').trim() || (f.partnerSel || '').trim());
@@ -2360,6 +2372,13 @@ document.addEventListener('click', (e) => {
   else if (a === 'stchip') { S.stChip = t.dataset.v; S.chip = 'all'; render(); }
   else if (a === 'today') mutate(t.dataset.k, t.dataset.id, (o) => { o[t.dataset.f] = todayStr(); });
   else if (a === 'status') mutate(t.dataset.k, t.dataset.id, (o) => { o.status = t.dataset.v; if (t.dataset.v === 'given' && !o.givenDate) o.givenDate = todayStr(); if (t.dataset.v === 'dead' && !o.deadDate) o.deadDate = todayStr(); if (t.dataset.v !== 'rearing') o.main = false; });
+  else if (a === 'wild') mutate(t.dataset.k, t.dataset.id, (o) => { o.wild = t.dataset.v === '1'; if (o.wild) { o.gen = 0; if (!o.catchDate && o.purchaseDate) o.catchDate = ''; } else if (o.gen === 0) o.gen = null; });
+  else if (a === 'gpick') { gwait = { k: t.dataset.k, id: t.dataset.id }; const r0 = byId(S[t.dataset.k], t.dataset.id) || {}; openExt(gUrl(r0)); }
+  else if (a === 'pastepos') readClip(t.dataset.k, t.dataset.id, false);
+  else if (a === 'spadd' || a === 'spsave' || a === 'spdel' || a === 'spcancel') spAct(a);
+  else if (a === 'pickspecies') { if (spConsumeLP()) return; const e = $('#f-species'); if (e) { e.value = t.dataset.v; e.dispatchEvent(new Event('input', { bubbles: true })); } }
+  else if (a === 'clearpos') mutate(t.dataset.k, t.dataset.id, (o) => { o.catchLat = null; o.catchLng = null; });
+  else if (a === 'here') { if (!navigator.geolocation) toast('이 브라우저는 위치를 지원하지 않아요'); else navigator.geolocation.getCurrentPosition((p) => { mutate(t.dataset.k, t.dataset.id, (o) => { o.catchLat = posRound(p.coords.latitude); o.catchLng = posRound(p.coords.longitude); }); toast('대략적인 위치를 저장했어요'); }, () => toast('위치를 가져오지 못했어요. 좌표를 직접 입력하거나 지도 주소를 붙여넣어 주세요'), { enableHighAccuracy: false, timeout: 10000 }); }
   else if (a === 'main') mutate(t.dataset.k, t.dataset.id, (o) => { o.main = !o.main; });
   else if (a === 'dmode') dmodeToggle($('#' + t.dataset.target), t);
   else if (a === 'pickphoto') { S.photoTarget = { k: t.dataset.k, id: t.dataset.id }; $('#photoIn').click(); }
@@ -2390,8 +2409,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset && t.dataset.f && t.dataset.k) {
     let v = t.value;
     if (t.dataset.t === 'num') { v = v === '' ? null : parseFloat(v); if (Number.isNaN(v)) v = null; } else v = v.trim();
-    mutate(t.dataset.k, t.dataset.id, (o) => { o[t.dataset.f] = v; });
-  } else if (t.id === 'f-mother') updatePreview();
+    mutate(t.dataset.k, t.dataset.id, (o) => { if (t.dataset.f === 'catchPos') posApply(o, v); else o[t.dataset.f] = v; });
+  } else if (t.id === 'f-wild') { const wf = $('#wildfld'); if (wf) wf.hidden = !t.checked; } else if (t.id === 'f-mother') updatePreview();
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
@@ -2476,6 +2495,139 @@ function dmodeToggle(el, btn) {
   const v = el.value; el.type = 'month'; el.value = v ? v.slice(0, 7) : ''; if (btn) btn.textContent = '일까지';
   if (el.value && el.dataset && el.dataset.f) el.dispatchEvent(new Event('change', { bubbles: true }));
 }
+
+/* ---------- 채집(WF0) 개체: 채집지·채집일·대략 위치·지도 ---------- */
+function isWild(r) { return !!(r && r.wild); }
+function posRound(v) { const n = Math.round(parseFloat(v) * 100) / 100; return Number.isFinite(n) ? n : null; }
+// "37.28, 127.05" · 구글/네이버/카카오 지도 주소(@lat,lng · ?q=lat,lng · lat=..&lng=..)에서 위도·경도를 뽑는다
+function parsePos(s) {
+  s = String(s || '').trim();
+  if (!s) return null;
+  let m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s) || /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(s) || /[?&](?:q|ll|query|mlat)=(-?\d+\.\d+)[,&]\s*(?:mlon=)?(-?\d+\.\d+)/.exec(s) || /lat=(-?\d+\.\d+)\D+(?:lng|lon)=(-?\d+\.\d+)/.exec(s) || /^(-?\d+(?:\.\d+)?)\s*[,\s/]\s*(-?\d+(?:\.\d+)?)$/.exec(s);
+  if (!m) return null;
+  let a = parseFloat(m[1]), b = parseFloat(m[2]);
+  if (Math.abs(a) > 90 && Math.abs(b) <= 90) { const t = a; a = b; b = t; }
+  if (Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+  return { lat: posRound(a), lng: posRound(b) };
+}
+function hasPos(r) { return r && r.catchLat != null && r.catchLng != null; }
+function gUrl(r) {
+  if (hasPos(r)) return 'https://www.google.com/maps/search/?api=1&query=' + r.catchLat + ',' + r.catchLng;
+  if (r.catchPlace) return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.catchPlace);
+  return 'https://www.google.com/maps/@36.4,127.8,7z';
+}
+function mapLinks(r) {
+  if (!hasPos(r) && !r.catchPlace) return '';
+  return '<a class="mini" target="_blank" rel="noopener" href="' + esc(gUrl(r)) + '">구글 지도로 보기</a>';
+}
+function openExt(url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+var gwait = null;
+function applyPosText(k, id, txt, quiet) {
+  const p = parsePos(txt);
+  if (!p) { if (!quiet) toast('복사한 좌표를 찾지 못했어요. 구글맵에서 좌표를 눌러 복사해 주세요'); return false; }
+  mutate(k, id, (o) => { o.catchLat = p.lat; o.catchLng = p.lng; });
+  toast('채집 위치 입력됨 (' + p.lat + ', ' + p.lng + ')');
+  return true;
+}
+function readClip(k, id, quiet) {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { if (!quiet) toast('이 브라우저는 붙여넣기를 지원하지 않아요. 아래 칸에 직접 붙여넣어 주세요'); return; }
+  navigator.clipboard.readText().then((t) => { if (applyPosText(k, id, t, quiet)) gwait = null; }).catch(() => { if (!quiet) toast('클립보드를 읽지 못했어요. 아래 칸에 직접 붙여넣어 주세요'); });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && gwait) readClip(gwait.k, gwait.id, true); });
+function mapEmbed(r) {
+  if (!hasPos(r) || (window.claude && window.claude.use)) return '';   // Claude 화면 안에서는 외부 지도를 못 불러와요
+  const la = r.catchLat, ln = r.catchLng, d = 0.08;
+  return '<iframe class="wmap" title="채집 위치 지도" loading="lazy" referrerpolicy="no-referrer" src="https://www.openstreetmap.org/export/embed.html?bbox=' + (ln - d) + ',' + (la - d / 1.5) + ',' + (ln + d) + ',' + (la + d / 1.5) + '&layer=mapnik&marker=' + la + ',' + ln + '"></iframe>';
+}
+function catchBlock(kind, rec) {
+  const id = rec.id, w = isWild(rec);
+  const tg = (on, v, label) => '<button type="button" class="mini' + (on ? ' star-on' : '') + '" data-act="wild" data-k="' + kind + '" data-id="' + esc(id) + '" data-v="' + v + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
+  let h = '<div class="fld" style="grid-column:1/-1"><span>입수 방식</span><div class="pcbar" style="margin:6px 0 0">' + tg(!w, '', '분양·구입') + tg(w, '1', '채집 (WF0)') + '</div></div>';
+  if (!w) return h;
+  h += '<div class="fld" style="grid-column:1/-1">' + '<p class="hint" style="margin:0">채집한 야생 개체는 <b>WF0</b>, 이 개체의 자식은 F1, 그 자식은 F2… 로 자동 이어져요.</p></div>' +
+    fld('채집지', inp(kind, id, 'catchPlace', 'text', rec.catchPlace, ' autocomplete="off" placeholder="예: 강원 홍천 ○○산 계곡"')) +
+    dateFld(kind, id, '채집일', 'catchDate', rec.catchDate) +
+    '<div class="fld" style="grid-column:1/-1"><span>대략적인 위치 (좌표)</span>' +
+    '<input id="d-catchPos" data-k="' + kind + '" data-id="' + esc(id) + '" data-f="catchPos" data-t="text" type="text" autocomplete="off" inputmode="text" placeholder="37.28, 127.05 또는 지도 주소를 붙여넣기" value="' + (hasPos(rec) ? rec.catchLat + ', ' + rec.catchLng : '') + '">' +
+    '<div class="pcbar" style="margin:6px 0 0"><button type="button" class="mini star-on" data-act="gpick" data-k="' + kind + '" data-id="' + esc(id) + '">🗺️ 구글맵에서 위치 선택</button><button type="button" class="mini" data-act="pastepos" data-k="' + kind + '" data-id="' + esc(id) + '">📋 복사한 좌표 붙여넣기</button><button type="button" class="mini" data-act="here" data-k="' + kind + '" data-id="' + esc(id) + '">📍 지금 내 위치로</button>' + (hasPos(rec) ? '<button type="button" class="mini" data-act="clearpos" data-k="' + kind + '" data-id="' + esc(id) + '">위치 지우기</button>' : '') + mapLinks(rec) + '</div>' +
+    '<p class="hint" style="margin:4px 0 0">① ‘구글맵에서 위치 선택’을 누르면 구글맵이 열려요. ② 채집 위치를 길게 눌러 핀을 꽂고, 아래에 나오는 좌표 숫자를 눌러 복사해요. ③ 이 앱으로 돌아오면 자동으로 입력돼요. 안 되면 ‘복사한 좌표 붙여넣기’를 눌러요. 좌표는 소수 둘째 자리(약 1km)까지만 저장해요.</p>' + mapEmbed(rec) + '</div>' +
+    fld('채집 메모', inp(kind, id, 'catchNote', 'text', rec.catchNote, ' autocomplete="off" placeholder="예: 참나무 수액, 야간 채집, 날씨"'));
+  return h;
+}
+function wildChip(r) {
+  if (!isWild(r)) return '';
+  return '<span class="wf">채집' + (r.catchPlace ? ' · ' + esc(r.catchPlace) : '') + '</span>';
+}
+function posApply(o, s) {
+  if (!String(s || '').trim()) { o.catchLat = null; o.catchLng = null; return; }
+  const p = parsePos(s);
+  if (p) { o.catchLat = p.lat; o.catchLng = p.lng; } else setTimeout(() => toast('좌표를 읽지 못했어요. 예: 37.28, 127.05'), 0);
+}
+function wildHome() {
+  const all = S.parents.map((r) => ['p', r]).concat(S.larvae.map((r) => ['l', r])).filter((e) => isWild(e[1]));
+  if (!all.length) return '';
+  const g = new Map();
+  all.forEach((e) => {
+    const k = e[1].catchPlace || '채집지 미입력', o = g.get(k) || { name: k, p: 0, l: 0, dates: [], ref: e[1] };
+    if (e[0] === 'p') o.p++; else o.l++;
+    if (e[1].catchDate) o.dates.push(e[1].catchDate);
+    if (hasPos(e[1]) && !hasPos(o.ref)) o.ref = e[1];
+    g.set(k, o);
+  });
+  return '<section class="sec"><h2>채집 현황 <small class="muted">WF0 ' + all.length + '마리</small></h2><div class="box">' +
+    Array.from(g.values()).map((o) => { o.dates.sort(); const dr = o.dates.length ? (o.dates[0] === o.dates[o.dates.length - 1] ? fmtD(o.dates[0]) : fmtD(o.dates[0]) + ' ~ ' + fmtD(o.dates[o.dates.length - 1])) : '';
+      return '<div class="lrow"><div class="lh"><b>' + esc(o.name) + '</b><span class="muted">' + (o.p ? '성충 ' + o.p : '') + (o.p && o.l ? ' · ' : '') + (o.l ? '유충 ' + o.l : '') + (dr ? ' · ' + dr : '') + '</span></div><div class="pcbar" style="margin:6px 0 0">' + mapLinks(Object.assign({}, o.ref, { catchPlace: o.name === '채집지 미입력' ? '' : o.name })) + '</div></div>'; }).join('') + '</div></section>';
+}
+
+/* ---------- 종 선택 칩: 추가(＋), 길게 눌러 삭제 ---------- */
+var spMode = '', spVal = '', spLP = false, spTimer = 0;
+function spPref() { if (!S.speciesPref) S.speciesPref = { custom: [], hidden: [] }; S.speciesPref.custom = S.speciesPref.custom || []; S.speciesPref.hidden = S.speciesPref.hidden || []; return S.speciesPref; }
+function chipSpecies() { const p = spPref(); const set = new Set(SPECIES0.concat(p.custom)); p.hidden.forEach((h) => set.delete(h)); return Array.from(set); }
+function spInner() {
+  let h;
+  if (spMode === 'del') {
+    return '<p class="hint" style="margin:0 0 6px"><b>' + esc(spVal) + '</b> 을(를) 삭제하시겠습니까?</p><div class="pcbar" style="margin:0"><button type="button" class="mini star-on" data-act="spdel">삭제</button><button type="button" class="mini" data-act="spcancel">취소</button></div>';
+  }
+  h = '<div class="pcbar" style="margin:0">' + chipSpecies().map((s) => '<button type="button" class="mini spchip" data-act="pickspecies" data-v="' + esc(s) + '">' + esc(s) + '</button>').join('') + '<button type="button" class="mini" data-act="spadd">＋ 추가</button></div>';
+  if (spMode === 'add') h += '<div class="pcbar" style="margin:6px 0 0"><input id="sp-new" type="text" maxlength="30" autocomplete="off" placeholder="추가할 종 이름" style="flex:1;min-width:0"><button type="button" class="mini star-on" data-act="spsave">추가</button><button type="button" class="mini" data-act="spcancel">취소</button></div>';
+  else h += '<p class="hint" style="margin:4px 0 0">종 이름을 길게 누르면 삭제할 수 있어요.</p>';
+  return h;
+}
+function spChips() { spMode = ''; spVal = ''; return '<div id="spbox" class="spc">' + spInner() + '</div>'; }
+function spRefresh() { const b = $('#spbox'); if (b) { b.innerHTML = spInner(); const n = $('#sp-new'); if (n && spMode === 'add') n.focus(); } }
+function spSave() {
+  const n = $('#sp-new'); const v = String(n ? n.value : '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!v) { toast('종 이름을 입력해 주세요'); return; }
+  const p = spPref();
+  p.hidden = p.hidden.filter((x) => x !== v);
+  if (SPECIES0.indexOf(v) < 0 && p.custom.indexOf(v) < 0) p.custom.push(v);
+  saveLocal();
+  const f = $('#f-species'); if (f) f.value = v;
+  spMode = ''; spRefresh(); toast('‘' + v + '’ 추가됨');
+}
+function spDelete() {
+  const p = spPref(), v = spVal;
+  p.custom = p.custom.filter((x) => x !== v);
+  if (SPECIES0.indexOf(v) >= 0 && p.hidden.indexOf(v) < 0) p.hidden.push(v);
+  saveLocal();
+  const f = $('#f-species'); if (f && f.value === v) f.value = '';
+  spMode = ''; spVal = ''; spRefresh(); toast('‘' + v + '’ 삭제됨 (이미 입력한 기록은 그대로예요)');
+}
+function spAct(a) {
+  if (a === 'spadd') { spMode = 'add'; spRefresh(); }
+  else if (a === 'spsave') spSave();
+  else if (a === 'spdel') spDelete();
+  else if (a === 'spcancel') { spMode = ''; spVal = ''; spRefresh(); }
+}
+function spConsumeLP() { const r = spLP; spLP = false; return r; }
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('.spchip'); if (!b) return;
+  spLP = false; clearTimeout(spTimer);
+  spTimer = setTimeout(() => { spLP = true; spMode = 'del'; spVal = b.dataset.v; spRefresh(); }, 600);
+});
+['pointerup', 'pointercancel', 'scroll'].forEach((ev) => document.addEventListener(ev, () => clearTimeout(spTimer), true));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.spchip')) e.preventDefault(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'sp-new') { e.preventDefault(); spSave(); } });
 
 })();
 
