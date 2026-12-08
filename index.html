@@ -328,8 +328,10 @@ textarea { min-height: 96px; resize: vertical; }
 .btrow .fld { min-width: 0; }
 .btrow .fld > span { font-size: 11px; }
 
-.bar h1 .tt { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
-#vis { font-size: 10px; font-weight: 500; color: var(--muted, #888); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+.bar h1 { min-width: 0; }
+#vis { display: flex; flex-direction: column; margin-left: 6px; font-size: 10px; line-height: 1.25; font-weight: 500; color: var(--muted, #888); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+#vis b { font-weight: 500; }
+@media (max-width: 400px) { .bar { flex-wrap: nowrap; gap: 8px; } .bar .right { gap: 6px; } #sync span { display: none; } #vis { margin-left: 2px; font-size: 9px; } }
 .top { position: sticky; }
 
 .hist .hv { margin: 0 0 12px; } .hist .hv ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 13px; }
@@ -441,7 +443,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.14', APP_DATE = '2026-12-08';
+const APP_VERSION = 'v1.15', APP_DATE = '2026-12-08';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2917,6 +2919,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.15', '2026-12-08', '방문 수 자리 고정', ['방문 수 today / total을 StagLog 글씨 오른쪽 빈 자리에 두 줄로 항상 표시(불러오지 못하면 –)']],
   ['v1.14', '2026-12-08', '방문 수 위치', ['방문 수 today / total을 StagLog 글씨 아래로 옮겨 잘리지 않게 표시']],
   ['v1.13', '2026-12-08', '메뉴·유충 악폭', ['상단 ⋯ 메뉴 추가: 변경 이력, API 키 발급 안내', '유충에 악폭(mm) 기록 추가 — 체중처럼 날짜·령별로 기록하고 변화 그래프 표시', '관리번호에 한글·기호·특수문자 사용 가능', '라벨 사진 입력 화면에 API 키 발급 방법 안내']],
   ['v1.12', '2026-12-08', '방문 수 표시', ['우측 상단에 방문 수 today / total 표시 (웹 주소에서만)']],
@@ -2992,16 +2995,14 @@ function visInit(force) {
   if (!VISCODE || typeof document === 'undefined') return;
   if (!force && !/\.github\.io$/.test(location.hostname)) return;
   var bar = document.querySelector('.top'); if (!bar || document.getElementById('vis')) return;
-  var el = document.createElement('small'); el.id = 'vis'; el.title = '방문 수 (오늘 / 전체)'; el.textContent = 'today – / total –'; var h1 = bar.querySelector('h1'), host = bar;
-  if (h1) { var tt = document.createElement('span'); tt.className = 'tt'; Array.prototype.slice.call(h1.childNodes).forEach(function (n) { if (n.nodeType === 3) tt.appendChild(n); }); h1.appendChild(tt); host = tt; }
-  host.appendChild(el);
+  var el = document.createElement('small'); el.id = 'vis'; el.title = '방문 수 (오늘 / 전체)'; el.innerHTML = '<b>today –</b><b>total –</b>'; var h1 = bar.querySelector('h1'); (h1 || bar).appendChild(el);
   var base = 'https://' + VISCODE + '.goatcounter.com/counter/TOTAL.json';
   var t = todayStr(), key = 'staglog-vis';
-  function show(a, b) { el.textContent = 'today ' + a + ' / total ' + b; }
+  function show(a, b) { el.innerHTML = '<b>today ' + esc(String(a)) + '</b><b>total ' + esc(String(b)) + '</b>'; }
   try { var c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && c.d === t) { show(c.a, c.b); if (Date.now() - c.t < 6e5) return; } } catch (e) { /* ignore */ }
   Promise.all([fetch(base + '?start=' + t + '&end=' + t).then(function (r) { if (!r.ok) throw 0; return r.json(); }), fetch(base).then(function (r) { if (!r.ok) throw 0; return r.json(); })])
     .then(function (v) { var a = v[0].count, b = v[1].count; show(a, b); try { localStorage.setItem(key, JSON.stringify({ d: t, a: a, b: b, t: Date.now() })); } catch (e) { /* ignore */ } })
-    .catch(function () { if (!/\d/.test(el.textContent.replace(/–/g, ''))) el.remove(); });
+    .catch(function () { /* 실패해도 자리는 유지 */ });
 }
 if (typeof window !== "undefined") window.__visInit = visInit;
 visInit(false);
