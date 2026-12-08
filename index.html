@@ -443,7 +443,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.16', APP_DATE = '2026-12-08';
+const APP_VERSION = 'v1.17', APP_DATE = '2026-12-08';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2919,6 +2919,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.17', '2026-12-08', '오늘 방문 수 수정', ['오늘 방문 수(today)가 0으로 나오던 문제 수정']],
   ['v1.16', '2026-12-08', '방문 수 점검', ['방문 수를 오늘/전체 각각 따로 불러오고, 실패하면 방문 수 글씨를 눌러 원인(설정·차단)을 확인할 수 있음']],
   ['v1.15', '2026-12-08', '방문 수 자리 고정', ['방문 수 today / total을 StagLog 글씨 오른쪽 빈 자리에 두 줄로 항상 표시(불러오지 못하면 –)']],
   ['v1.14', '2026-12-08', '방문 수 위치', ['방문 수 today / total을 StagLog 글씨 아래로 옮겨 잘리지 않게 표시']],
@@ -3007,7 +3008,7 @@ function visInit(force) {
   function why(e) { return e && e.code ? ('HTTP ' + e.code + (e.code === 404 || e.code === 403 ? ' — GoatCounter 설정(Settings)에서 “Allow adding visitor counts on your website”를 켜 주세요' : '')) : '네트워크·CORS로 차단됐어요'; }
   var errs = [];
   Promise.all([
-    get(base + '?start=' + t + '&end=' + t).then(function (j) { return j.count; }, function (e) { errs.push('today: ' + why(e)); return null; }),
+    get(base + '?start=' + t).then(function (j) { return j.count; }, function (e) { errs.push('today: ' + why(e)); return null; }),
     get(base).then(function (j) { return j.count; }, function (e) { errs.push('total: ' + why(e)); return null; })
   ]).then(function (v) {
     show(v[0] == null ? '–' : v[0], v[1] == null ? '–' : v[1]);
