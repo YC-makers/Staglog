@@ -449,7 +449,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.22', APP_DATE = '2026-12-09';
+const APP_VERSION = 'v1.24', APP_DATE = '2026-12-10';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1632,7 +1632,7 @@ function larvaRow(l) {
   const r2 = [l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
   const di = dueInfo(l);
   let r3 = '';
-  if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + di.days + '일 경과' : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
+  if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + (di.days == null ? '날짜 확인 필요' : di.days + '일 경과') : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
   const dl = last && prev ? (last.g - prev.g >= 0 ? '+' : '−') + fmtG(Math.abs(last.g - prev.g)) : '';
   return '<a class="row" href="#larva-' + enc(l.id) + '"><div class="r1">' + thumbHTML(l) + mainStar(l) + '<span class="tag">' + esc(l.id) + '</span>' + stgHTML(st) + stBadge(l) + exHTML(l) + blChip(blOf(l), true) + '</div>' +
     '<div class="rw">' + (last ? '<b class="num">' + fmtG(last.g) + '</b><span class="unit">g</span>' : '<span class="muted">–</span>') + gkHTML(l) + '</div>' +
@@ -1738,7 +1738,7 @@ function viewLarva0(id) {
     return '<li><span class="d">' + fmtD(m.date) + '</span><span class="info"><b>' + esc(nm || '톱밥 정보 없음') + '</b>' + (m.memo ? '<br><span class="muted">' + esc(m.memo) + '</span>' : '') + '</span>' +
       '<button type="button" class="x" aria-label="교체 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
   }).join('');
-  const matHead = di ? (di.m ? '마지막 교체 ' + di.days + '일 전' : (di.days != null ? '부화 후 ' + di.days + '일 · 교체 기록 없음' : '교체 기록 없음')) + (di.due ? ' · 교체 시기' : '') : '';
+  const matHead = di ? (di.m ? '마지막 교체 ' + (di.days == null ? '날짜 확인 필요' : di.days + '일 전') : (di.days != null ? '부화 후 ' + di.days + '일 · 교체 기록 없음' : '교체 기록 없음')) + (di.due ? ' · 교체 시기' : '') : '';
   return '<a class="back" href="#larvae">← 유충 목록</a><div class="dhead"><span class="tag lg">' + esc(l.id) + '</span>' + stgHTML(larvaStage(l)) + stBadge(l) + exHTML(l) + '</div>' +
     '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) +
     '<div class="act2" style="margin-top:10px"><button type="button" class="btn pri" data-act="dlg" data-type="weight" data-id="' + esc(did) + '">＋ 체중</button><button type="button" class="btn" data-act="dlg" data-type="mat" data-id="' + esc(did) + '">＋ 톱밥 교체</button></div>' +
@@ -2112,6 +2112,12 @@ function buildSheets() {
   const wrows = [['관리번호', '날짜', '령', '체중(g)', '부화 후 일수', '메모']];
   Lr.forEach((l) => sortedW(l).forEach((w) => wrows.push([l.id, w.date, w.stage, w.g, l.hatchDate ? dayNum(w.date) - dayNum(l.hatchDate) : '', w.memo || ''])));
   out.push({ name: '체중기록', rows: wrows });
+  const mwr = [['관리번호', '날짜', '령', '악폭(mm)', '부화 후 일수', '메모']];
+  Lr.forEach((l) => sortedMw(l).forEach((m) => mwr.push([l.id, m.date, m.stage || '', m.mm, l.hatchDate ? dayNum(m.date) - dayNum(l.hatchDate) : '', m.memo || ''])));
+  out.push({ name: '악폭기록', rows: mwr });
+  const btr = [['관리번호', '병', '투입일', '무게(g)', '측정 데이터']];
+  Lr.forEach((l) => [1, 2, 3].forEach((i) => { if (l['bt' + i + 'Date'] || l['bt' + i + 'G'] || l['bt' + i + 'Note']) btr.push([l.id, i + '병', l['bt' + i + 'Date'] || '', num(parseFloat(l['bt' + i + 'G'])), l['bt' + i + 'Note'] || '']); }));
+  out.push({ name: '병기록', rows: btr });
   const mrows = [['관리번호', '교체일', '톱밥', '균사', '메모']];
   Lr.forEach((l) => (l.mats || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((m) => mrows.push([l.id, m.date, supName(m.matId, m.mat), supName(m.myceliumId, m.mycelium), m.memo || ''])));
   out.push({ name: '톱밥교체', rows: mrows });
@@ -2930,6 +2936,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.24', '2026-12-10', 'today 집계 보강', ['오늘 방문 수를 “전체 − 어제까지”로도 계산해 더 큰 값을 표시', '방문 수를 누르면 조회된 세 값을 확인할 수 있게 함']],
+  ['v1.23', '2026-12-10', '전체 점검', ['잘못된 날짜 기록에서 “null일”로 보이던 표기 수정', '엑셀 내보내기에 악폭기록·병기록 시트 추가', '사진을 길게 누른 직후 다음 터치가 무시될 수 있던 문제 수정']],
   ['v1.22', '2026-12-09', '앱 링크 공유', ['⋯ 메뉴의 “앱 링크 공유”를 누르면 앱 주소가 자동 복사돼요']],
   ['v1.21', '2026-12-09', '목록 표기', ['종충·유충 목록에서 종 이름을 관리번호 아랫줄에 통일해 표기', '왕사슴벌레 극태는 길이 아래에 극태 % 표기']],
   ['v1.20', '2026-12-09', '글자로 라벨 입력', ['라벨 사진 입력 화면에 “글자 붙여넣기” 추가 — 폰 OS 문자 인식으로 복사한 글자에서 종·성별·크기·악폭·구입일·우화일·분양자·혈통을 찾아 채움(API 키 불필요)']],
@@ -3054,7 +3062,7 @@ if (typeof document !== 'undefined') {
     phTimer = setTimeout(function () { phLP = true; openDlg({ type: 'phmenu', k: b.dataset.k, id: b.dataset.id, pid: b.dataset.pid }); }, 500);
   });
   document.addEventListener('pointermove', function (e) { if (phTimer && (Math.abs(e.clientX - phSX) > 10 || Math.abs(e.clientY - phSY) > 10)) { clearTimeout(phTimer); phTimer = 0; } });
-  ['pointerup', 'pointercancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { clearTimeout(phTimer); phTimer = 0; }, true); });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { clearTimeout(phTimer); phTimer = 0; if (phLP) setTimeout(function () { phLP = false; }, 400); }, true); });
   document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.ph button[data-act="photo"]')) e.preventDefault(); });
 }
 
@@ -3165,13 +3173,19 @@ function visInit(force) {
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw { code: r.status }; return r.json(); }); }
   function why(e) { return e && e.code ? ('HTTP ' + e.code + (e.code === 404 || e.code === 403 ? ' — GoatCounter 설정(Settings)에서 “Allow adding visitor counts on your website”를 켜 주세요' : '')) : '네트워크·CORS로 차단됐어요'; }
   var errs = [];
+  function num(x) { var n = parseInt(String(x == null ? '' : x).replace(/[^0-9]/g, ''), 10); return isNaN(n) ? null : n; }
+  var yd = new Date(); yd.setDate(yd.getDate() - 1);
+  var y = yd.getFullYear() + '-' + ('0' + (yd.getMonth() + 1)).slice(-2) + '-' + ('0' + yd.getDate()).slice(-2);
   Promise.all([
-    get(base + '?start=' + t).then(function (j) { return j.count; }, function (e) { errs.push('today: ' + why(e)); return null; }),
-    get(base).then(function (j) { return j.count; }, function (e) { errs.push('total: ' + why(e)); return null; })
+    get(base + '?start=' + t).then(function (j) { return num(j.count); }, function (e) { errs.push('today: ' + why(e)); return null; }),
+    get(base).then(function (j) { return num(j.count); }, function (e) { errs.push('total: ' + why(e)); return null; }),
+    get(base + '?end=' + y).then(function (j) { return num(j.count); }, function () { return null; })
   ]).then(function (v) {
-    show(v[0] == null ? '–' : v[0], v[1] == null ? '–' : v[1]);
-    diag = errs.length ? '방문 수를 불러오지 못했어요 · ' + errs.join(' · ') : '';
-    if (v[0] != null && v[1] != null) { try { localStorage.setItem(key, JSON.stringify({ d: t, a: v[0], b: v[1], t: Date.now() })); } catch (e) { /* ignore */ } }
+    var a = v[0], b = v[1], before = v[2];
+    if (b != null && before != null) { var alt = Math.max(0, b - before); if (a == null || alt > a) a = alt; }
+    show(a == null ? '–' : a, b == null ? '–' : b.toLocaleString('en-US'));
+    diag = errs.length ? '방문 수를 불러오지 못했어요 · ' + errs.join(' · ') : '조회: 오늘 이후 ' + v[0] + ' · 어제까지 ' + v[2] + ' · 전체 ' + v[1];
+    if (a != null && b != null) { try { localStorage.setItem(key, JSON.stringify({ d: t, a: a, b: b.toLocaleString('en-US'), t: Date.now() })); } catch (e) { /* ignore */ } }
   });
 }
 if (typeof window !== "undefined") window.__visInit = visInit;
