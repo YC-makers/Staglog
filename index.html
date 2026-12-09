@@ -449,7 +449,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.21', APP_DATE = '2026-12-09';
+const APP_VERSION = 'v1.22', APP_DATE = '2026-12-09';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2408,6 +2408,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'lbpic') $('#lbPic').click();
   else if (a === 'lbapply') applyLabel();
   else if (a === 'lbtext') lbFromText();
+  else if (a === 'share') shareApp();
   else if (a === 'lbcancel') { lbAbort(); closeDlg(); S.label = null; }
   else if (a === 'lbkeysave') { const k = ($('#lb-key') || {}).value; if (k && k.trim()) { setKey(k.trim()); startScan(S.label && S.label.target && S.label.target.k, S.label && S.label.target && S.label.target.id); } else toast('키를 입력해 주세요.'); }
   else if (a === 'lbkeyclear') { setKey(''); startScan(S.label && S.label.target && S.label.target.k, S.label && S.label.target && S.label.target.id); }
@@ -2929,6 +2930,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.22', '2026-12-09', '앱 링크 공유', ['⋯ 메뉴의 “앱 링크 공유”를 누르면 앱 주소가 자동 복사돼요']],
   ['v1.21', '2026-12-09', '목록 표기', ['종충·유충 목록에서 종 이름을 관리번호 아랫줄에 통일해 표기', '왕사슴벌레 극태는 길이 아래에 극태 % 표기']],
   ['v1.20', '2026-12-09', '글자로 라벨 입력', ['라벨 사진 입력 화면에 “글자 붙여넣기” 추가 — 폰 OS 문자 인식으로 복사한 글자에서 종·성별·크기·악폭·구입일·우화일·분양자·혈통을 찾아 채움(API 키 불필요)']],
   ['v1.19', '2026-12-09', '방문 수 안내', ['방문 수를 누르면 오늘 기준 날짜·앱 버전을 안내(시간대 확인용)']],
@@ -2968,6 +2970,7 @@ function apiGuideInner() {
 function apiGuideHTML() { return '<form data-form="none"><h2>API 키 발급 방법</h2>' + apiGuideInner() + '<div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>'; }
 function menuHTML() {
   return '<form data-form="none"><h2>메뉴</h2><div style="display:grid;gap:8px;margin:10px 0">' +
+    '<button type="button" class="btn pri" data-act="share">🔗 앱 링크 공유 (자동 복사)</button>' +
     '<button type="button" class="btn" data-act="dlg" data-type="hist">변경 이력 (v1.0 ~ ' + esc(APP_VERSION) + ')</button>' +
     '<button type="button" class="btn" data-act="dlg" data-type="apikey">API 키 발급 방법 (라벨 사진 입력용)</button>' +
     '<button type="button" class="btn" data-act="dlg" data-type="data">백업 · 복원 · 엑셀</button></div>' +
@@ -3006,6 +3009,17 @@ function mwDlg(d, memo, err, acts, tagOf) {
 if (typeof window !== 'undefined') { window.__menuInit = menuInit; }
 menuInit();
 function gkHTML(r) { if (!isGuk(r)) return ''; var m = mandOf(r); return m && m.ratio != null ? '<div class="gk">극태 ' + fmtG(m.ratio) + '%</div>' : ''; }
+var SHARE_URL = 'https://yc-makers.github.io/Staglog/';
+function shareUrl() { try { if (/\.github\.io$/.test(location.hostname)) return location.origin + location.pathname; } catch (e) { /* ignore */ } return SHARE_URL; }
+function shareApp() {
+  var u = shareUrl(), done = function () { toast('앱 링크를 복사했어요. 붙여넣어 공유하세요'); };
+  var fb = function () {
+    try { var ta = document.createElement('textarea'); ta.value = u; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, u.length); var ok = document.execCommand('copy'); ta.remove(); if (ok) { done(); return; } } catch (e) { /* ignore */ }
+    toast('링크: ' + u);
+  };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(u).then(done, fb); return; } } catch (e) { /* ignore */ }
+  fb();
+}
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
 function phConsumeLP() { var r = phLP; phLP = false; return r; }
