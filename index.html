@@ -337,6 +337,8 @@ textarea { min-height: 96px; resize: vertical; }
 .ph button[data-act="photo"] { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .ph button[data-act="photo"] img { -webkit-touch-callout: none; pointer-events: none; }
 .ph .add + button[data-act="photo"]::after { content: "대표"; position: absolute; left: 3px; bottom: 3px; font-size: 9px; line-height: 1; padding: 2px 4px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
+.r2 .sp { color: var(--fg); font-size: 14px; font-weight: 500; margin-bottom: 2px; }
+.gk { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
 
 .hist .hv { margin: 0 0 12px; } .hist .hv ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 13px; }
 .right { display: flex; align-items: center; gap: 8px; } #menubtn { font-weight: 800; letter-spacing: 1px; }
@@ -447,7 +449,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.18', APP_DATE = '2026-12-09';
+const APP_VERSION = 'v1.21', APP_DATE = '2026-12-09';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -784,6 +786,7 @@ function lbDlgHTML() {
   if (L.stage === 'busy') return h + '<div class="lbbusy"><img alt="" src="' + esc(L.thumb) + '"><p>라벨을 읽는 중이에요. 5~30초 걸려요.</p></div><div class="acts">' + close + '</div></form>';
   if (L.stage === 'err' || L.stage === 'pick') {
     if (L.stage === 'err') h += '<p class="warn-box" role="alert">' + esc(L.err) + '</p>';
+    h += lbTextBox(!L.eng);
     if (L.eng) {
       h += '<p class="hint" style="margin-top:0">라벨이 잘 보이게 가까이, 밝은 곳에서 찍어 주세요. 사진은 글자를 읽기 위해 ' + (L.eng.name === 'claude' ? 'Claude' : 'Anthropic') + '로 전송돼요.</p>' +
         '<div style="display:grid;gap:8px;margin:12px 0"><button type="button" class="btn pri" data-act="lbpic">사진 선택 (촬영 또는 앨범)</button>' + (inClaude() ? '' : '<button type="button" class="btn" data-act="lbcam">카메라로 바로 찍기</button>') + '</div><p class="hint">' + (inClaude() ? 'Claude 앱 안에서는 카메라를 바로 열 수 없어요. 위 버튼을 누른 뒤 폰이 보여 주는 ‘사진 찍기’(카메라)를 고르세요. 웹 주소로 올려 열면 “카메라로 바로 찍기”도 돼요.' : '“카메라로 바로 찍기”는 이 화면에서 바로 촬영해요. 안 되면 위 버튼에서 카메라를 고르세요.') + '</p>';
@@ -798,7 +801,7 @@ function lbDlgHTML() {
   }
   const rs = L.results, multi = rs.length > 1;
   h += rs.map((R, i) => lbResultHTML(R, i, multi)).join('');
-  h += '<label class="lbck" style="margin:8px 0"><input type="checkbox" data-lb="attach"' + (L.attach ? ' checked' : '') + '><span>라벨 사진을 기록에 첨부</span></label>';
+  if (L.dataUrl) h += '<label class="lbck" style="margin:8px 0"><input type="checkbox" data-lb="attach"' + (L.attach ? ' checked' : '') + '><span>라벨 사진을 기록에 첨부</span></label>';
   h += '<p class="hint">글자를 잘못 읽을 수 있어요. 값을 눈으로 확인하고 고친 뒤 반영하세요. 체크한 항목만 들어가요.</p>';
   h += '<div class="acts">' + close + '<button type="button" class="btn pri" data-act="lbapply">반영하기</button></div></form>';
   return h;
@@ -1626,14 +1629,14 @@ function larvaRow(l) {
   if (l.eclosionDate) age = '우화 ' + fmtD(l.eclosionDate);
   else if (l.pupaDate) age = '용화 ' + fmtD(l.pupaDate);
   else if (l.hatchDate) age = '부화 ' + fmtD(l.hatchDate) + ' (' + daysSince(l.hatchDate) + '일)';
-  const r2 = [l.species ? esc(l.species) : '', l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
+  const r2 = [l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
   const di = dueInfo(l);
   let r3 = '';
   if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + di.days + '일 경과' : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
   const dl = last && prev ? (last.g - prev.g >= 0 ? '+' : '−') + fmtG(Math.abs(last.g - prev.g)) : '';
   return '<a class="row" href="#larva-' + enc(l.id) + '"><div class="r1">' + thumbHTML(l) + mainStar(l) + '<span class="tag">' + esc(l.id) + '</span>' + stgHTML(st) + stBadge(l) + exHTML(l) + blChip(blOf(l), true) + '</div>' +
-    '<div class="rw">' + (last ? '<b class="num">' + fmtG(last.g) + '</b><span class="unit">g</span>' : '<span class="muted">–</span>') + '</div>' +
-    '<div class="r2">' + (r2 || '&nbsp;') + '</div><div class="rd">' + dl + '</div>' + r3 + '</a>';
+    '<div class="rw">' + (last ? '<b class="num">' + fmtG(last.g) + '</b><span class="unit">g</span>' : '<span class="muted">–</span>') + gkHTML(l) + '</div>' +
+    '<div class="r2">' + (l.species ? '<div class="sp">' + esc(l.species) + '</div>' : '') + (r2 || (l.species ? '' : '&nbsp;')) + '</div><div class="rd">' + dl + '</div>' + r3 + '</a>';
 }
 function chipRow(defs, cur, act) {
   return '<div class="chips">' + defs.map((d) => '<button type="button" class="chip" data-act="' + act + '" data-v="' + d[0] + '" aria-pressed="' + (cur === d[0]) + '">' + d[1] + '<span>' + d[2] + '</span></button>').join('') + '</div>';
@@ -1674,9 +1677,9 @@ function parentRow(p) {
   const pr = lastBy(p.pairings), sp = lastBy(p.spawns);
   const r2 = [p.purchaseDate ? '구입 ' + fmtD(p.purchaseDate) : '', p.source ? esc(p.source) : '', isWild(p) ? esc('채집 ' + (p.catchPlace || '') + (p.catchDate ? ' ' + fmtD(p.catchDate) : '')) : '', kids ? '후손 ' + kids + '마리' : ''].filter(Boolean).join(' · ');
   const r3 = [pr ? '교배 ' + fmtD(pr.date) : '', sp ? '산란 ' + fmtD(sp.date) : ''].filter(Boolean).join(' · ');
-  return '<a class="row" href="#parent-' + enc(p.id) + '"><div class="r1">' + thumbHTML(p) + mainStar(p) + '<span class="tag">' + esc(p.id) + '</span><b>' + (SEX[p.sex] || '') + '</b><span>' + esc(p.species || '') + '</span>' + stBadge(p) + exHTML(p) + blChip(blOf(p)) + '</div>' +
-    '<div class="rw">' + (p.size ? '<b class="num">' + fmtG(p.size) + '</b><span class="unit">mm</span>' : '<span class="muted">–</span>') + '</div>' +
-    '<div class="r2">' + (r2 || '&nbsp;') + '</div><div class="rd">' + (p.eclosionDate ? '우화 ' + fmtD(p.eclosionDate) : '') + '</div>' + (r3 ? '<div class="r3"><span>' + r3 + '</span></div>' : '') + '</a>';
+  return '<a class="row" href="#parent-' + enc(p.id) + '"><div class="r1">' + thumbHTML(p) + mainStar(p) + '<span class="tag">' + esc(p.id) + '</span><b>' + (SEX[p.sex] || '') + '</b>' + stBadge(p) + exHTML(p) + blChip(blOf(p)) + '</div>' +
+    '<div class="rw">' + (p.size ? '<b class="num">' + fmtG(p.size) + '</b><span class="unit">mm</span>' : '<span class="muted">–</span>') + gkHTML(p) + '</div>' +
+    '<div class="r2">' + (p.species ? '<div class="sp">' + esc(p.species) + '</div>' : '') + (r2 || (p.species ? '' : '&nbsp;')) + '</div><div class="rd">' + (p.eclosionDate ? '우화 ' + fmtD(p.eclosionDate) : '') + '</div>' + (r3 ? '<div class="r3"><span>' + r3 + '</span></div>' : '') + '</a>';
 }
 function viewParentsList() {
   const cnt = { all: S.parents.length, M: 0, F: 0 };
@@ -2404,6 +2407,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'lbcam') lbCamera();
   else if (a === 'lbpic') $('#lbPic').click();
   else if (a === 'lbapply') applyLabel();
+  else if (a === 'lbtext') lbFromText();
   else if (a === 'lbcancel') { lbAbort(); closeDlg(); S.label = null; }
   else if (a === 'lbkeysave') { const k = ($('#lb-key') || {}).value; if (k && k.trim()) { setKey(k.trim()); startScan(S.label && S.label.target && S.label.target.k, S.label && S.label.target && S.label.target.id); } else toast('키를 입력해 주세요.'); }
   else if (a === 'lbkeyclear') { setKey(''); startScan(S.label && S.label.target && S.label.target.k, S.label && S.label.target && S.label.target.id); }
@@ -2925,6 +2929,9 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.21', '2026-12-09', '목록 표기', ['종충·유충 목록에서 종 이름을 관리번호 아랫줄에 통일해 표기', '왕사슴벌레 극태는 길이 아래에 극태 % 표기']],
+  ['v1.20', '2026-12-09', '글자로 라벨 입력', ['라벨 사진 입력 화면에 “글자 붙여넣기” 추가 — 폰 OS 문자 인식으로 복사한 글자에서 종·성별·크기·악폭·구입일·우화일·분양자·혈통을 찾아 채움(API 키 불필요)']],
+  ['v1.19', '2026-12-09', '방문 수 안내', ['방문 수를 누르면 오늘 기준 날짜·앱 버전을 안내(시간대 확인용)']],
   ['v1.18', '2026-12-09', '사진 관리', ['사진을 길게 누르면 대표 사진 지정·앞/뒤 이동·삭제 메뉴(종충·유충 공통)', '첫 번째 사진에 “대표” 표시, 목록 썸네일로 사용']],
   ['v1.17', '2026-12-08', '오늘 방문 수 수정', ['오늘 방문 수(today)가 0으로 나오던 문제 수정']],
   ['v1.16', '2026-12-08', '방문 수 점검', ['방문 수를 오늘/전체 각각 따로 불러오고, 실패하면 방문 수 글씨를 눌러 원인(설정·차단)을 확인할 수 있음']],
@@ -2998,6 +3005,7 @@ function mwDlg(d, memo, err, acts, tagOf) {
 }
 if (typeof window !== 'undefined') { window.__menuInit = menuInit; }
 menuInit();
+function gkHTML(r) { if (!isGuk(r)) return ''; var m = mandOf(r); return m && m.ratio != null ? '<div class="gk">극태 ' + fmtG(m.ratio) + '%</div>' : ''; }
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
 function phConsumeLP() { var r = phLP; phLP = false; return r; }
@@ -3036,6 +3044,98 @@ if (typeof document !== 'undefined') {
   document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.ph button[data-act="photo"]')) e.preventDefault(); });
 }
 
+/* 라벨 글자(OS 문자 인식 등으로 복사한 글자) → 항목 추출. 규칙 기반, 오프라인. */
+var LT_ABBR = [['왕사슴벌레', ['왕사슴벌레', '왕사슴', '왕사', '왕']], ['넓적사슴벌레', ['넓적사슴벌레', '넓적사슴', '넓적사', '넓적', '넓사', '넓']], ['톱사슴벌레', ['톱사슴벌레', '톱사슴', '톱사', '톱']], ['참사슴벌레', ['참사슴벌레', '참사슴', '참사', '참']], ['애사슴벌레', ['애사슴벌레', '애사슴', '애사', '애']], ['걍사슴벌레', ['걍사슴벌레', '걍사', '걍']], ['장수풍뎅이', ['장수풍뎅이', '장풍', '장수']]];
+function ltSpecies(word, list) {
+  var w = String(word || '').replace(/\s/g, ''); if (!w) return '';
+  for (var i = 0; i < LT_ABBR.length; i++) { if (LT_ABBR[i][1].indexOf(w) >= 0) { var full = LT_ABBR[i][0]; var hit = (list || []).filter(function (x) { return x.replace(/\s/g, '') === full; })[0]; return hit || full; } }
+  var hit2 = (list || []).filter(function (x) { return x.replace(/\s/g, '') === w; })[0]; return hit2 || '';
+}
+function ltDate(y, m, d) {
+  var yy = y == null || y === '' ? new Date().getFullYear() : (String(y).length <= 2 ? 2000 + Number(y) : Number(y));
+  var mm = Number(m); if (!(mm >= 1 && mm <= 12)) return '';
+  var s = yy + '-' + (mm < 10 ? '0' : '') + mm;
+  if (d != null && d !== '') { var dd = Number(d); if (dd >= 1 && dd <= 31) s += '-' + (dd < 10 ? '0' : '') + dd; }
+  return s;
+}
+function ltOne(chunk, list) {
+  var raw = chunk.trim(), flat = raw.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' '), out = { raw: raw.slice(0, 600) }, rest = flat;
+  // 날짜 ('26년 11월 [3일] / 2026.11.03 / '26.11)
+  var re = /(?:(\d{2,4})\s*년\s*)?(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?|['’‘`](\d{2})[.\-\/](\d{1,2})(?:[.\-\/](\d{1,2}))?(?![\d.])|(\d{4})[.\-\/](\d{1,2})(?:[.\-\/](\d{1,2}))?(?![\d.])/g, m, dates = [];
+  while ((m = re.exec(flat))) {
+    var y = m[1] || m[4] || m[7], mo = m[2] || m[5] || m[8], d = m[3] || m[6] || m[9];
+    var iso = ltDate(y, mo, d); if (!iso) continue;
+    dates.push({ iso: iso, start: m.index, end: m.index + m[0].length, text: m[0] });
+  }
+  var KW = [['구매|구입|입수', 'purchaseDate'], ['우화', 'eclosionDate'], ['부화', 'hatchDate'], ['용화', 'pupaDate']];
+  dates.forEach(function (dt) {
+    var before = flat.slice(Math.max(0, dt.start - 8), dt.start), after = flat.slice(dt.end, dt.end + 8), key = '';
+    for (var i = 0; i < KW.length && !key; i++) {
+      if (new RegExp('(?:' + KW[i][0] + ')\\s*일?\\s*[:：]?\\s*$').test(before)) key = KW[i][1];
+    }
+    for (var j = 0; j < KW.length && !key; j++) {
+      if (new RegExp('^\\s*(?:' + KW[j][0] + ')').test(after)) key = KW[j][1];
+    }
+    if (key && !out[key]) out[key] = dt.iso;
+  });
+  for (var di = dates.length - 1; di >= 0; di--) rest = rest.slice(0, dates[di].start) + ' ' + rest.slice(dates[di].end);
+  // 분양자(원문 줄 끝까지)
+  var sm = /(?:분양자|분양처|입수처|출처)\s*[:：]\s*([^\n]+)/.exec(raw); if (sm) out.source = sm[1].trim();
+  rest = rest.replace(/(?:분양자|분양처|입수처|출처)\s*[:：]\s*.*$/, ' ').replace(/(구매|구입|우화|부화|용화)\s*일?\s*[:：]?/g, ' ');
+  // 성별
+  var sx = /(수컷|암컷|♂|♀)/.exec(rest) || /(?:^|\s)(수|암)(?=\s|\(|\d|$)/.exec(rest);
+  if (sx) out.sex = /수|♂/.test(sx[1]) ? 'M' : 'F';
+  // 종: 성별 앞 단어 또는 문장 첫 단어
+  var head = sx ? rest.slice(0, sx.index) : rest, sw = /[가-힣]+/.exec(head);
+  if (sw) { var sp = ltSpecies(sw[0], list); if (sp) { out.species = sp; } }
+  if (!out.species) { for (var k = 0; k < LT_ABBR.length; k++) { if (rest.indexOf(LT_ABBR[k][0]) >= 0) { out.species = ltSpecies(LT_ABBR[k][0], list); break; } } }
+  // 악폭 좌a/우b
+  var md = /좌\s*(\d+(?:\.\d+)?)\s*[\/,·]\s*우\s*(\d+(?:\.\d+)?)/.exec(rest);
+  if (md) { out.mandL = Number(md[1]); out.mandR = Number(md[2]); rest = rest.replace(md[0], ' '); }
+  else { var md2 = /악폭\s*(\d+(?:\.\d+)?)\s*[\/,]\s*(\d+(?:\.\d+)?)/.exec(rest); if (md2) { out.mandL = Number(md2[1]); out.mandR = Number(md2[2]); rest = rest.replace(md2[0], ' '); } }
+  // 크기
+  var sz = /(\d{2,3}(?:\.\d+)?)\s*(?:mm|㎜|미리)?/.exec(rest);
+  var szAll = []; var r2 = /(\d{2,3}(?:\.\d+)?)\s*(?:mm|㎜)?/g, q; while ((q = r2.exec(rest))) { var nv = Number(q[1]); if (nv >= 15 && nv <= 120) { szAll.push(q); } }
+  if (szAll.length) { out.size = Number(szAll[0][1]); rest = rest.replace(szAll[0][0], ' '); }
+  // 혈통: 키워드 또는 크기 뒤 남은 한 단어(괄호 제외)
+  var ln = /(?:혈통|라인|계통)\s*[:：]?\s*([^\s,\/()]+)/.exec(flat);
+  if (ln) out.line = ln[1];
+  else { var tail = (sx ? rest.slice(sx.index + sx[0].length) : rest).replace(/\([^)]*\)/g, ' ').replace(/[가-힣]*(?:사슴벌레|풍뎅이)/g, ' '); var tw = tail.match(/[가-힣A-Za-z0-9\-]{2,}/g); if (tw && tw.length === 1 && !ltSpecies(tw[0], list)) out.line = tw[0]; }
+  var any = out.species || out.sex || out.size || out.purchaseDate || out.eclosionDate || out.hatchDate || out.source;
+  if (!any) return null;
+  out.kind = (out.hatchDate && !out.eclosionDate) ? 'larva' : (out.sex || out.size || out.eclosionDate ? 'parent' : '');
+  return out;
+}
+function parseLabelText(text, list) {
+  var t = String(text || '').replace(/\r/g, ''), paras = t.split(/\n\s*\n/), chunks = [];
+  paras.forEach(function (p) {
+    var cur = '', hasSex = false;
+    p.split('\n').forEach(function (line) {
+      var sx = /(수컷|암컷|♂|♀)/.test(line);
+      if (sx && hasSex) { chunks.push(cur); cur = ''; hasSex = false; }
+      cur += (cur ? '\n' : '') + line; if (sx) hasSex = true;
+    });
+    if (cur.trim()) chunks.push(cur);
+  });
+  return chunks.map(function (c) { return ltOne(c, list || []); }).filter(Boolean).slice(0, 6);
+}
+
+function lbTextBox(open) {
+  return '<details class="kg" style="margin:0 0 10px"' + (open ? ' open' : '') + '><summary style="cursor:pointer;font-weight:600">글자 붙여넣어 입력 (API 키 불필요)</summary>' +
+    '<p class="hint" style="margin:6px 0">폰의 문자 인식으로 복사한 글자를 붙여넣으세요. 예: iPhone은 입력창을 길게 눌러 “카메라로 텍스트 입력”, Galaxy는 갤러리 사진의 텍스트 추출, 또는 Google Lens로 복사.</p>' +
+    '<textarea id="lb-text" rows="5" style="width:100%;box-sizing:border-box" placeholder="예)\n왕사 수컷 64.5(좌5.4/우5)\n구매일:26년 11월 26년 5월 우화\n분양자:OOO"></textarea>' +
+    '<div style="margin:8px 0"><button type="button" class="btn pri" data-act="lbtext">글자에서 항목 찾기</button></div></details>';
+}
+function lbFromText() {
+  var L = S.label; if (!L) return;
+  var ta = document.getElementById('lb-text'), txt = ta ? ta.value : '';
+  var arr = parseLabelText(txt, speciesList());
+  if (!arr.length) { L.stage = 'err'; L.err = '붙여넣은 글자에서 항목을 찾지 못했어요. 글자를 확인해 보세요.'; renderDlg(); return; }
+  L.results = arr.map(normLabel);
+  if (L.target) L.results.forEach(function (R) { R.kind = L.target.k; R.id = L.target.id; });
+  L.attach = false; L.dataUrl = ''; L.thumb = ''; L.stage = 'review'; renderDlg();
+}
+
 var VISCODE = 'staglog';
 function visInit(force) {
   if (!VISCODE || typeof document === 'undefined') return;
@@ -3047,7 +3147,7 @@ function visInit(force) {
   function show(a, b) { el.innerHTML = '<b>today ' + esc(String(a)) + '</b><b>total ' + esc(String(b)) + '</b>'; }
   try { var c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && c.d === t) { show(c.a, c.b); if (Date.now() - c.t < 6e5) return; } } catch (e) { /* ignore */ }
   var diag = '';
-  el.addEventListener('click', function () { toast(diag || '방문 수 (오늘 / 전체) · 최대 4시간 단위로 갱신돼요'); });
+  el.addEventListener('click', function () { toast(diag || ('오늘 = ' + t + ' 00시 이후(GoatCounter 시간대 기준) · 앱 ' + APP_VERSION + ' · 최대 4시간 단위로 갱신')); });
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw { code: r.status }; return r.json(); }); }
   function why(e) { return e && e.code ? ('HTTP ' + e.code + (e.code === 404 || e.code === 403 ? ' — GoatCounter 설정(Settings)에서 “Allow adding visitor counts on your website”를 켜 주세요' : '')) : '네트워크·CORS로 차단됐어요'; }
   var errs = [];
