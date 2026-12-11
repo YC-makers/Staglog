@@ -347,6 +347,8 @@ textarea { min-height: 96px; resize: vertical; }
 .brl { margin: 6px 0 0; font-size: 12px; color: var(--muted, #888); }
 .brl.ok { color: var(--accent, #7bc8a4); font-weight: 600; }
 
+.futw { display: block; margin: 4px 0 0; font-size: 12px; color: #e0a040; }
+
 .hist .hv { margin: 0 0 12px; } .hist .hv ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 13px; }
 .right { display: flex; align-items: center; gap: 8px; } #menubtn { font-weight: 800; letter-spacing: 1px; }
 .bar h1 { display: flex; align-items: center; gap: 8px; }
@@ -456,7 +458,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.27', APP_DATE = '2026-12-10';
+const APP_VERSION = 'v1.28', APP_DATE = '2026-12-12';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1635,11 +1637,11 @@ function larvaRow(l) {
   let age = '';
   if (l.eclosionDate) age = '우화 ' + fmtD(l.eclosionDate);
   else if (l.pupaDate) age = '용화 ' + fmtD(l.pupaDate);
-  else if (l.hatchDate) age = '부화 ' + fmtD(l.hatchDate) + ' (' + daysSince(l.hatchDate) + '일)';
+  else if (l.hatchDate) age = '부화 ' + fmtD(l.hatchDate) + ' (' + dayTxt(l.hatchDate) + ')';
   const r2 = [l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
   const di = dueInfo(l);
   let r3 = '';
-  if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + (di.days == null ? '날짜 확인 필요' : di.days + '일 경과') : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
+  if (di) r3 = '<div class="r3"><span>' + (di.m ? '톱밥 교체 ' + fmtD(di.m.date) + ' · ' + elap(di.days, '일 경과') : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
   const dl = last && prev ? (last.g - prev.g >= 0 ? '+' : '−') + fmtG(Math.abs(last.g - prev.g)) : '';
   return '<a class="row" href="#larva-' + enc(l.id) + '"><div class="r1">' + thumbHTML(l) + mainStar(l) + '<span class="tag">' + esc(l.id) + '</span>' + stgHTML(st) + stBadge(l) + exHTML(l) + blChip(blOf(l), true) + '</div>' +
     '<div class="rw">' + (last ? '<b class="num">' + fmtG(last.g) + '</b><span class="unit">g</span>' : '<span class="muted">–</span>') + gkHTML(l) + '</div>' +
@@ -1727,9 +1729,9 @@ function viewLarva0(id) {
   const mom = byId(S.parents, l.motherId), dad = byId(S.parents, l.fatherId);
   const link = (p, raw) => (p ? '<a href="#parent-' + enc(p.id) + '">' + esc(p.id) + '</a>' : esc(raw));
   const sub = [];
-  if (l.eclosionDate) sub.push('우화 후 ' + daysSince(l.eclosionDate) + '일');
-  else if (l.pupaDate) sub.push('용화 후 ' + daysSince(l.pupaDate) + '일');
-  else if (l.hatchDate) sub.push('부화 후 ' + daysSince(l.hatchDate) + '일');
+  if (l.eclosionDate) sub.push(dayAfter('우화', l.eclosionDate));
+  else if (l.pupaDate) sub.push(dayAfter('용화', l.pupaDate));
+  else if (l.hatchDate) sub.push(dayAfter('부화', l.hatchDate));
   if (l.motherId) sub.push('어미 ' + link(mom, l.motherId));
   if (l.fatherId) sub.push('아비 ' + link(dad, l.fatherId));
   if (l.species) sub.push(esc(l.species));
@@ -1745,7 +1747,7 @@ function viewLarva0(id) {
     return '<li><span class="d">' + fmtD(m.date) + '</span><span class="info"><b>' + esc(nm || '톱밥 정보 없음') + '</b>' + (m.memo ? '<br><span class="muted">' + esc(m.memo) + '</span>' : '') + '</span>' +
       '<button type="button" class="x" aria-label="교체 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
   }).join('');
-  const matHead = di ? (di.m ? '마지막 교체 ' + (di.days == null ? '날짜 확인 필요' : di.days + '일 전') : (di.days != null ? '부화 후 ' + di.days + '일 · 교체 기록 없음' : '교체 기록 없음')) + (di.due ? ' · 교체 시기' : '') : '';
+  const matHead = di ? (di.m ? '마지막 교체 ' + elap(di.days, '일 전') : (di.days != null ? hAfter(di.days) + ' · 교체 기록 없음' : '교체 기록 없음')) + (di.due ? ' · 교체 시기' : '') : '';
   return '<a class="back" href="#larvae">← 유충 목록</a><div class="dhead"><span class="tag lg">' + esc(l.id) + '</span>' + stgHTML(larvaStage(l)) + stBadge(l) + brHTML(l) + exHTML(l) + '</div>' + brLine(l) +
     '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) +
     '<div class="act2" style="margin-top:10px"><button type="button" class="btn pri" data-act="dlg" data-type="weight" data-id="' + esc(did) + '">＋ 체중</button><button type="button" class="btn" data-act="dlg" data-type="mat" data-id="' + esc(did) + '">＋ 톱밥 교체</button></div>' +
@@ -2254,7 +2256,7 @@ function viewHome() {
   if (!due.length && !weigh.length) h += '<p class="hint">급한 일이 없어요. 톱밥 교체와 체중 측정이 모두 최근에 이뤄졌어요.</p>';
   else {
     h += '<div class="box">' + due.slice(0, 5).map((l) => { const d = dueInfo(l); return miniRow('#larva-' + enc(l.id), l.id, d.m ? '마지막 교체 ' + fmtD(d.m.date) : '교체 기록 없음', '<span class="due">' + d.days + '일 경과</span>', stgHTML(larvaStage(l)) + '<span class="due">교체</span>'); }).join('') +
-      weigh.slice(0, 5).map((x) => miniRow('#larva-' + enc(x.l.id), x.l.id, x.never ? '체중 기록 없음 · 부화 후 ' + x.days + '일' : '마지막 측정 ' + fmtD(lastW(x.l).date), '<span class="mono muted">' + x.days + '일</span>', stgHTML(larvaStage(x.l)) + '<span class="ex">체중</span>')).join('') + '</div>';
+      weigh.slice(0, 5).map((x) => miniRow('#larva-' + enc(x.l.id), x.l.id, x.never ? '체중 기록 없음 · ' + hAfter(x.days) : '마지막 측정 ' + fmtD(lastW(x.l).date), '<span class="mono muted">' + elap(x.days, '일') + '</span>', stgHTML(larvaStage(x.l)) + '<span class="ex">체중</span>')).join('') + '</div>';
     const more = due.length + weigh.length - Math.min(5, due.length) - Math.min(5, weigh.length);
     if (more > 0) h += '<p class="hint">그 밖에 ' + more + '건은 유충 목록에서 확인해요.</p>';
   }
@@ -2943,6 +2945,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.28', '2026-12-12', '날짜 표기 점검', ['미래 날짜가 들어간 기록에서 “부화 후 -94일”로 보이던 표기를 “⚠ 부화일이 미래 날짜”로 수정', '경과일은 “부화 후 +N일”처럼 + 표기', '날짜 입력칸에 오늘 이후는 고르지 못하게 제한하고, 이미 미래 날짜면 경고 표시']],
   ['v1.27', '2026-12-10', '교배가능 위치 조정', ['목록에서 “교배가능” 표시를 우화일 아래로 이동']],
   ['v1.26', '2026-12-10', '교배가능 표시', ['사육중 종충·성충 유충 중 우화 후 수컷 3개월, 암컷 6개월이 지나면 “교배가능” 표시', '상세 화면에 교배 가능까지 남은 일수 표시']],
   ['v1.25', '2026-12-10', '방문 수 표시 단순화', ['today를 빼고 누적 방문 수(total)만 표시 — 집계 서비스가 최대 4시간 단위로 갱신해 today가 부정확했음']],
@@ -3053,6 +3056,35 @@ function brLine(r) {
   var b = breedInfo(r); if (!b) return '';
   return '<div class="brl' + (b.ok ? ' ok' : '') + '">' + (b.ok ? '✓ 교배 가능 (우화 후 ' + (r.sex === 'M' ? '3' : '6') + '개월 경과)' : '교배 가능까지 ' + b.left + '일 · ' + b.date + ' 이후') + '</div>';
 }
+function dayTxt(s) {
+  var d = daysSince(s); if (isNaN(d)) return '–';
+  return d < 0 ? '⚠ ' + (-d) + '일 뒤(미래 날짜)' : '+' + d + '일';
+}
+function dayAfter(lbl, s) {
+  var d = daysSince(s); if (isNaN(d)) return lbl + ' 날짜 확인 필요';
+  return d < 0 ? '⚠ ' + lbl + '일이 미래 날짜 (' + (-d) + '일 뒤)' : lbl + ' 후 +' + d + '일';
+}
+function dateGuard() {
+  if (typeof document === 'undefined') return;
+  var t = todayStr(), tm = t.slice(0, 7);
+  var els = document.querySelectorAll('input[type=date],input[type=month]');
+  for (var k = 0; k < els.length; k++) {
+    var i = els[k], mx = i.type === 'month' ? tm : t;
+    if (i.max !== mx) i.max = mx;
+    var fut = !!i.value && i.value > mx, a = i.closest('.with') || i, nx = a.nextElementSibling, has = !!(nx && nx.classList && nx.classList.contains('futw'));
+    if (fut && !has) { var w = document.createElement('small'); w.className = 'futw'; w.textContent = '⚠ 오늘보다 미래 날짜예요. 연도를 확인해 주세요'; a.parentNode.insertBefore(w, a.nextSibling); }
+    else if (!fut && has) nx.remove();
+  }
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  var dgPend = false;
+  var dgRun = function () { if (dgPend) return; dgPend = true; (window.requestAnimationFrame || setTimeout)(function () { dgPend = false; try { dateGuard(); } catch (e) { /* ignore */ } }); };
+  new MutationObserver(dgRun).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('input', dgRun, true); document.addEventListener('change', dgRun, true);
+  dgRun();
+}
+function elap(n, suf) { return n == null || isNaN(n) ? '날짜 확인 필요' : n < 0 ? '⚠ 미래 날짜' : n + suf; }
+function hAfter(n) { return n == null || isNaN(n) ? '부화일 확인 필요' : n < 0 ? '⚠ 부화일이 미래 날짜' : '부화 후 +' + n + '일'; }
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
 function phConsumeLP() { var r = phLP; phLP = false; return r; }
