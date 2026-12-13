@@ -368,22 +368,13 @@ textarea { min-height: 96px; resize: vertical; }
 .hbars { gap: 10px; }
 .hb { grid-template-columns: 4.6rem minmax(0, 1fr) 2rem; }
 .hb span { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.hb span u { width: 10px; height: 10px; border-radius: 50%; background: var(--sg); flex: none; }
-.hb .trk { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--sg) 16%, var(--surface)); }
-.hb i { background: var(--sg); border-radius: 8px; }
-.hb b { color: var(--sg-ink, var(--ink)); }
-.sg0 { --sg: #2F7FC1; } .sg1 { --sg: #17936C; } .sg2 { --sg: #D9930D; } .sg3 { --sg: #DA5E24; }
-.sg4 { --sg: #7E4FC0; } .sg5 { --sg: #CB3C74; } .sg6 { --sg: #7E8B85; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .sg0 { --sg: #6DB6F2; } :root:not([data-theme="light"]) .sg1 { --sg: #4FD0A0; }
-  :root:not([data-theme="light"]) .sg2 { --sg: #F2C24F; } :root:not([data-theme="light"]) .sg3 { --sg: #F69A62; }
-  :root:not([data-theme="light"]) .sg4 { --sg: #B896EC; } :root:not([data-theme="light"]) .sg5 { --sg: #F08AB2; }
-  :root:not([data-theme="light"]) .sg6 { --sg: #A0ADA6; }
-}
-:root[data-theme="dark"] .sg0 { --sg: #6DB6F2; } :root[data-theme="dark"] .sg1 { --sg: #4FD0A0; }
-:root[data-theme="dark"] .sg2 { --sg: #F2C24F; } :root[data-theme="dark"] .sg3 { --sg: #F69A62; }
-:root[data-theme="dark"] .sg4 { --sg: #B896EC; } :root[data-theme="dark"] .sg5 { --sg: #F08AB2; }
-:root[data-theme="dark"] .sg6 { --sg: #A0ADA6; }
+.hb span u { width: 10px; height: 10px; border-radius: 50%; background: var(--sg); flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
+.hb .trk { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--sg) 22%, var(--surface)); overflow: hidden; position: relative; }
+.hb .trk svg { display: block; height: 100%; }
+.hb .trk svg rect { fill: var(--sg); }
+.hb b { color: var(--ink); }
+.sg0 { --sg: #6DB6F2; } .sg1 { --sg: #4FD0A0; } .sg2 { --sg: #F2C24F; } .sg3 { --sg: #F69A62; }
+.sg4 { --sg: #B896EC; } .sg5 { --sg: #F08AB2; } .sg6 { --sg: #A0ADA6; }
 
 .hist .hv { margin: 0 0 12px; } .hist .hv ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 13px; }
 .right { display: flex; align-items: center; gap: 8px; } #menubtn { font-weight: 800; letter-spacing: 1px; }
@@ -499,7 +490,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.34', APP_DATE = '2026-12-13';
+const APP_VERSION = 'v1.35', APP_DATE = '2026-12-13';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2263,7 +2254,7 @@ function stageBars(list) {
   const order = ['1령', '2령', '3령', '전용', '용', '성충', '미측정'], cnt = {};
   list.forEach((l) => { const s = larvaStage(l); cnt[s] = (cnt[s] || 0) + 1; });
   const max = Math.max.apply(null, [1].concat(order.map((k) => cnt[k] || 0)));
-  const rows = order.filter((k) => cnt[k]).map((k) => '<div class="hb sg' + order.indexOf(k) + '"><span><u></u>' + k + '</span><div class="trk"><i style="width:' + Math.max(4, cnt[k] / max * 100).toFixed(1) + '%"></i></div><b class="mono">' + cnt[k] + '</b></div>').join('');
+  const rows = order.filter((k) => cnt[k]).map((k) => '<div class="hb sg' + order.indexOf(k) + '"><span><u></u>' + k + '</span><div class="trk"><svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true" style="width:' + Math.max(4, cnt[k] / max * 100).toFixed(1) + '%;border-radius:8px"><rect width="10" height="10"/></svg></div><b class="mono">' + cnt[k] + '</b></div>').join('');
   return rows ? '<div class="hbars">' + rows + '</div>' : '<p class="hint">사육중인 유충이 없어요.</p>';
 }
 function tile(to, v, label, big, small, warn) {
@@ -2975,6 +2966,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.35', '2026-12-13', '성장 단계 색상 통일', ['성장 단계 그래프 색을 라이트·다크 구분 없이 같은 파스텔 색으로 고정하고, 막대를 그림(SVG) 방식으로 바꿔 어두운 화면 자동 변환에도 색이 덜 바뀌게 했어요']],
   ['v1.34', '2026-12-13', '체중 측정 기준·색상 개선', ['“체중 측정 필요” 기준을 마지막 측정 후 14일에서 90일로 변경 (병갈이와 함께 재는 주기)', '홈의 성장 단계 그래프를 단계별 색상(1령 파랑, 2령 초록, 3령 노랑, 전용 주황, 용 보라, 성충 분홍, 미측정 회색)과 두꺼운 막대로 바꿔 구분이 쉬워졌어요', '탭 5개가 한 줄에 들어가도록 폭을 조정']],
   ['v1.33', '2026-12-13', '체중·병 교체 병합, 사육팁 탭', ['병 교체의 무게와 체중 기록을 하나로 합쳤어요 (같은 날짜면 같은 값을 써요). 체중 입력창에서 병 교체도 함께 기록할 수 있어요', '분양 라벨에 최근 병 교체 5개까지 들어가요', '앱을 열면 항상 홈 화면부터 시작해요', '앱이 이미 다른 창에 열려 있으면, 기존 창을 새로고침하고 새 창에 안내를 보여줘요', '자재 옆에 “사육팁” 탭 추가: 제목·태그·내용·링크·사진을 올려 모아 보고 검색해요 (백업에도 포함)']],
   ['v1.32', '2026-12-13', '병 교체 기록 통합', ['“병 기록”과 “톱밥 교체”를 하나의 “병 교체 기록”으로 통합 (기존 기록은 자동으로 옮겨져요)', '교체 때 단계(1·2·3령), 사육통 크기, 균사/톱밥 종류, 무게, 측정 데이터를 기록하고 나중에 고칠 수 있음', '분양 라벨에는 최근 3개의 병 교체가 들어감', '엑셀은 “병교체기록” 시트 하나로 합침']],
