@@ -376,6 +376,15 @@ textarea { min-height: 96px; resize: vertical; }
 .sg0 { --sg: #6DB6F2; } .sg1 { --sg: #4FD0A0; } .sg2 { --sg: #F2C24F; } .sg3 { --sg: #F69A62; }
 .sg4 { --sg: #B896EC; } .sg5 { --sg: #F08AB2; } .sg6 { --sg: #A0ADA6; }
 
+.gvsec { margin: 18px 0 8px; }
+.gvh { all: unset; box-sizing: border-box; width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 14px; cursor: pointer; }
+.gvh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gvc { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+.gvc i { font-style: normal; font-size: 12px; transition: transform .15s; transform: rotate(-90deg); }
+.gvsec.open .gvc i { transform: none; }
+.gvsec:not(.open) .gvb { display: none; }
+.gvb { margin-top: 10px; }
+
 .hist .hv { margin: 0 0 12px; } .hist .hv ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; font-size: 13px; }
 .right { display: flex; align-items: center; gap: 8px; } #menubtn { font-weight: 800; letter-spacing: 1px; }
 .bar h1 { display: flex; align-items: center; gap: 8px; }
@@ -490,7 +499,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.41', APP_DATE = '2026-12-14';
+const APP_VERSION = 'v1.43', APP_DATE = '2026-12-14';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1543,6 +1552,7 @@ function onRoute() {
   lastV = S.route.v;
   render();
   window.scrollTo(0, LISTV.indexOf(S.route.v) >= 0 ? (scrollMem[S.route.v] || 0) : 0);
+  if (S.gvJump) { S.gvJump = false; setTimeout(function () { var e = document.getElementById('gvsec'); if (e) e.scrollIntoView({ block: 'start' }); }, 60); }
 }
 function keep(fn) {
   const a = document.activeElement;
@@ -1689,10 +1699,11 @@ function viewLarvaeList() {
   const all = S.larvae;
   const sc = { all: all.length, rearing: 0, given: 0, dead: 0 };
   all.forEach((l) => { sc[statusOf(l)]++; });
-  const pool = all.filter((l) => S.stChip === 'all' || statusOf(l) === S.stChip);
+  if (S.stChip === 'given') S.stChip = 'rearing';
+  const pool = all.filter((l) => S.stChip === 'all' ? statusOf(l) !== 'given' : statusOf(l) === S.stChip);
   const cnt = { all: pool.length, due: 0 };
   pool.forEach((l) => { const s = larvaStage(l); cnt[s] = (cnt[s] || 0) + 1; const di = dueInfo(l); if (di && di.due) cnt.due++; });
-  const sdefs = [['rearing', '사육중', sc.rearing], ['given', '분양 완료', sc.given], ['dead', '젤리별', sc.dead], ['all', '전체', sc.all]];
+  const sdefs = [['rearing', '사육중', sc.rearing], ['dead', '젤리별', sc.dead], ['all', '전체', sc.all - sc.given]];
   const defs = [['all', '모든 령', cnt.all], ['1령', '1령', cnt['1령'] || 0], ['2령', '2령', cnt['2령'] || 0], ['3령', '3령', cnt['3령'] || 0], ['전용', '전용', cnt['전용'] || 0], ['용', '용', cnt['용'] || 0], ['성충', '성충', cnt['성충'] || 0], ['미측정', '미측정', cnt['미측정'] || 0], ['due', '교체 시기', cnt.due]]
     .filter((d) => d[0] === 'all' || d[2] > 0 || S.chip === d[0]);
   return banners() + '<input id="q" type="search" inputmode="search" autocomplete="off" placeholder="관리번호·종 검색 (예: P-002, 002)" value="' + esc(S.q) + '" aria-label="유충 검색">' +
@@ -1706,13 +1717,13 @@ function larvaListHTML() {
   }
   if (searching) return searchHTML(q, S.larvae.filter((l) => matchQ(l, q)).sort(cmpId), S.parents.filter((p) => matchQ(p, q)).sort(cmpId), 'larvae');
   const items = S.larvae.slice().sort(cmpMain).filter((l) => {
-    if (S.stChip !== 'all' && statusOf(l) !== S.stChip) return false;
+    if (S.stChip === 'all' ? statusOf(l) === 'given' : statusOf(l) !== S.stChip) return false;
     if (S.chip === 'all') return true;
     if (S.chip === 'due') { const di = dueInfo(l); return !!(di && di.due); }
     return larvaStage(l) === S.chip;
   });
-  if (!items.length) return '<div class="empty"><p>조건에 맞는 유충이 없어요.</p></div>';
-  return '<div class="box">' + items.map(larvaRow).join('') + '</div>';
+  if (!items.length) return '<div class="empty"><p>조건에 맞는 유충이 없어요.</p></div>' + gvSec('larvae');
+  return '<div class="box">' + items.map(larvaRow).join('') + '</div>' + gvSec('larvae');
 }
 
 /* ---------- parents list ---------- */
@@ -1726,12 +1737,13 @@ function parentRow(p) {
     '<div class="r2">' + (p.species ? '<div class="sp">' + esc(p.species) + '</div>' : '') + (r2 || (p.species ? '' : '&nbsp;')) + '</div><div class="rd">' + (p.eclosionDate ? '우화 ' + fmtD(p.eclosionDate) : '') + brHTML(p) + '</div>' + (r3 ? '<div class="r3"><span>' + r3 + '</span></div>' : '') + '</a>';
 }
 function viewParentsList() {
-  const cnt = { all: S.parents.length, M: 0, F: 0 };
-  S.parents.forEach((p) => { if (p.sex === 'M' || p.sex === 'F') cnt[p.sex]++; });
+  if (S.pstChip === 'given') S.pstChip = 'all';
+  const cnt = { all: S.parents.filter((p) => statusOf(p) !== 'given').length, M: 0, F: 0 };
+  S.parents.forEach((p) => { if (statusOf(p) !== 'given' && (p.sex === 'M' || p.sex === 'F')) cnt[p.sex]++; });
   const psc = { all: S.parents.length, rearing: 0, given: 0, dead: 0 };
   S.parents.forEach((p) => { psc[statusOf(p)]++; });
   return banners() + '<input id="q" type="search" inputmode="search" autocomplete="off" placeholder="관리번호·종 검색 (예: P-002, 002)" value="' + esc(S.q) + '" aria-label="종충 검색">' +
-    chipRow([['rearing', '사육중', psc.rearing], ['given', '분양 완료', psc.given], ['dead', '젤리별', psc.dead], ['all', '전체', psc.all]], S.pstChip, 'pstchip') + chipRow([['all', '전체', cnt.all], ['M', '♂ 수컷', cnt.M], ['F', '♀ 암컷', cnt.F]], S.pchip, 'chip') + '<div id="list">' + parentListHTML() + '</div>';
+    chipRow([['rearing', '사육중', psc.rearing], ['dead', '젤리별', psc.dead], ['all', '전체', psc.all - psc.given]], S.pstChip, 'pstchip') + chipRow([['all', '전체', cnt.all], ['M', '♂ 수컷', cnt.M], ['F', '♀ 암컷', cnt.F]], S.pchip, 'chip') + '<div id="list">' + parentListHTML() + '</div>';
 }
 function parentListHTML() {
   const q = S.q.trim(), searching = q !== '';
@@ -1740,9 +1752,9 @@ function parentListHTML() {
     return '<div class="empty"><h3>아직 종충 기록이 없어요</h3><p>구입일, 입수 출처, 크기, 우화일을 관리번호와 함께 남겨 두세요.</p><button class="btn pri" type="button" data-act="add">종충 추가</button></div>';
   }
   if (searching) return searchHTML(q, S.larvae.filter((l) => matchQ(l, q)).sort(cmpId), S.parents.filter((p) => matchQ(p, q)).sort(cmpId), 'parents');
-  const items = S.parents.slice().sort(cmpMain).filter((p) => (S.pstChip === 'all' || statusOf(p) === S.pstChip) && (S.pchip === 'all' || p.sex === S.pchip));
-  if (!items.length) return '<div class="empty"><p>조건에 맞는 종충이 없어요.</p></div>';
-  return '<div class="box">' + items.map(parentRow).join('') + '</div>';
+  const items = S.parents.slice().sort(cmpMain).filter((p) => (S.pstChip === 'all' ? statusOf(p) !== 'given' : statusOf(p) === S.pstChip) && (S.pchip === 'all' || p.sex === S.pchip));
+  if (!items.length) return '<div class="empty"><p>조건에 맞는 종충이 없어요.</p></div>' + gvSec('parents');
+  return '<div class="box">' + items.map(parentRow).join('') + '</div>' + gvSec('parents');
 }
 
 /* ---------- detail: larva ---------- */
@@ -2496,7 +2508,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'setline') mutate(t.dataset.k, t.dataset.id, (o) => { o.line = t.dataset.v || ''; });
   else if (a === 'a2hsno') { try { localStorage.setItem('rearing-a2hs-no', '1'); } catch (e) { /* ignore */ } render(); }
   else if (a === 'restorepick') $('#restoreIn').click();
-  else if (a === 'golist') { S.q = ''; if (t.dataset.to === 'larvae') { S.stChip = t.dataset.v; S.chip = 'all'; } else { S.pstChip = t.dataset.v; S.pchip = 'all'; } location.hash = '#' + t.dataset.to; }
+  else if (a === 'gvtoggle') gvToggle(t);
+  else if (a === 'golist') { S.q = ''; const gvm = t.dataset.v === 'given'; if (gvm) { S.gvOpen = S.gvOpen || {}; S.gvOpen[t.dataset.to] = true; S.gvJump = true; } if (t.dataset.to === 'larvae') { S.stChip = gvm ? 'rearing' : t.dataset.v; S.chip = 'all'; } else { S.pstChip = gvm ? 'all' : t.dataset.v; S.pchip = 'all'; } location.hash = '#' + t.dataset.to; }
   else if (a === 'pstchip') { S.pstChip = t.dataset.v; render(); }
   else if (a === 'copycode') {
     const c = friendCode(S.uid);
@@ -2975,6 +2988,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.43', '2026-12-16', '분양 개체 모음', ['분양 완료한 개체는 유충·종충 목록 맨 아래의 “분양 개체 모음”에 따로 모아요. 기본은 접혀 있고, 누르면 펼쳐서 분양일·분양처와 함께 볼 수 있어요.', '위쪽의 “분양 완료” 칩은 없어졌어요. 홈의 분양 완료 숫자를 누르면 모음이 펼쳐진 채로 열려요.']],
+  ['v1.42', '2026-12-15', '중복 창 안내 제거', ['이미 열려 있던 창을 새로고침했다는 안내창(닫기·여기서 계속)을 없앴어요. 같은 앱이 다른 창에 열려 있으면 기존 창은 지금처럼 새로고침돼요.']],
   ['v1.41', '2026-12-14', '교체 시 재고 자동 차감', ['젤리 교체와 병 교체를 기록하면 고른 자재의 재고가 자동으로 줄어요. 젤리는 사용 수량(기본 1개), 톱밥은 사용량(g, 비우면 병 크기의 약 75%), 균사는 사용량(기본 1블럭·병)을 적어요.', '재고가 모자라면 기록은 저장하고 있는 만큼만 빼요. 기록을 고치거나 지우면 빠졌던 재고도 되돌려요. 재고 수량을 입력하지 않은 자재는 줄이지 않아요.']],
   ['v1.40', '2026-12-14', '추천 사육 온도', ['유충 상세에 “추천 사육 온도”가 생겼어요. 사육팁의 15개월 주기(1번병 26~25℃, 2번병 24~22℃, 3번병 21→16℃, 막병 19→24℃)를 병 번호·령수·입병 후 경과일에 맞춰 보여줘요', '병 교체까지 남은 일수와 권장 균종, 계획보다 병 교체가 늦은 경우의 안내도 나와요', '12개월 주기(무난형)와의 차이도 안내해요']],
   ['v1.39', '2026-12-14', '왕사 환원율표 교체', ['왕사슴벌레 예상 체장을 더 넓은 범위의 새 환원율표(수컷 8~40g, 암컷 4.5~20.5g)로 바꿨어요. 표 범위를 벗어난 체중만 “이하/이상”으로 나와요']],
@@ -3368,14 +3383,6 @@ function singleWin() {
       ch.postMessage({ t: 'here', id: me, to: m.id });
       try { sessionStorage.setItem('staglog-quiet', '1'); } catch (e) { /* ignore */ }
       setTimeout(function () { location.reload(); }, 200);
-    } else if (m.t === 'here' && m.to === me) {
-      var n = document.createElement('div');
-      n.className = 'note'; n.id = 'dupwin'; n.setAttribute('role', 'status');
-      n.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:60;display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.2)';
-      n.innerHTML = '<span style="flex:1">이미 열려 있던 창을 새로고침했어요. 이 창은 닫고 기존 창을 쓰세요.</span><button type="button" class="mini" id="dupclose">닫기</button><button type="button" class="mini" id="dupstay">여기서 계속</button>';
-      document.body.appendChild(n);
-      document.getElementById('dupstay').onclick = function () { n.remove(); };
-      document.getElementById('dupclose').onclick = function () { try { window.close(); } catch (e) { /* ignore */ } n.querySelector('span').textContent = '이 창을 직접 닫아 주세요. (브라우저가 자동 닫기를 막았어요)'; };
     }
   };
   if (!quiet) ch.postMessage({ t: 'hello', id: me });
@@ -3594,6 +3601,27 @@ function stkJellyUse(f, sup) {
   else if (t && t.took > 0) { res.ded.push({ sid: sup.id, amt: t.took }); res.msg.push('젤리 −' + fmtQty(q) + t.unit); if (t.short > 0) res.msg.push('⚠ ' + sup.name + ' 재고가 부족해 ' + fmtQty(t.took) + t.unit + '만 빠졌어요'); }
   else if (t && t.short > 0) res.msg.push('⚠ ' + sup.name + ' 재고가 없어요');
   return res;
+}
+
+/* ---------- v1.43: 분양 개체 모음 (목록 아래, 기본 접힘) ---------- */
+function gvSec(kind) {
+  var arr = kind === 'larvae' ? S.larvae : S.parents;
+  var items = arr.filter(function (r) { return statusOf(r) === 'given'; });
+  if (!items.length) return '';
+  items.sort(function (a, b) { var x = a.givenDate || '', y = b.givenDate || ''; return x === y ? cmpMain(a, b) : (x < y ? 1 : -1); });
+  var open = !!(S.gvOpen && S.gvOpen[kind]);
+  var rowF = kind === 'larvae' ? larvaRow : parentRow;
+  var rows = items.map(function (r) {
+    var info = [r.givenDate ? '분양 ' + fmtD(r.givenDate) : '', r.givenTo ? esc(r.givenTo) : ''].filter(Boolean).join(' · ');
+    var h = rowF(r);
+    return info ? h.replace(/<\/a>$/, '<div class="r3"><span>' + info + '</span></div></a>') : h;
+  }).join('');
+  return '<section class="gvsec' + (open ? ' open' : '') + '" id="gvsec"><button type="button" class="gvh" data-act="gvtoggle" data-k="' + kind + '" aria-expanded="' + open + '"><span>분양 개체 모음</span><span class="gvc">' + items.length + '<i aria-hidden="true">▾</i></span></button><div class="gvb"><div class="box">' + rows + '</div></div></section>';
+}
+function gvToggle(t) {
+  var k = t.dataset.k; S.gvOpen = S.gvOpen || {}; S.gvOpen[k] = !S.gvOpen[k];
+  var sec = t.closest('.gvsec'); if (sec) sec.classList.toggle('open', !!S.gvOpen[k]);
+  t.setAttribute('aria-expanded', String(!!S.gvOpen[k]));
 }
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
