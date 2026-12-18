@@ -499,7 +499,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.43', APP_DATE = '2026-12-14';
+const APP_VERSION = 'v1.46', APP_DATE = '2026-12-14';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1796,7 +1796,7 @@ function viewLarva0(id) {
   }).join('');
   const matHead = di ? (di.date ? '마지막 교체 ' + elap(di.days, '일 전') : '교체 기록 없음') + (di.due ? ' · 교체 시기' : '') : '';
   return '<a class="back" href="#larvae">← 유충 목록</a><div class="dhead"><span class="tag lg">' + esc(l.id) + '</span>' + stgHTML(larvaStage(l)) + stBadge(l) + brHTML(l) + exHTML(l) + '</div>' + brLine(l) +
-    '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) +
+    '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) + lb412Btn('larvae', l) +
     '<div class="act2" style="margin-top:10px"><button type="button" class="btn pri" data-act="dlg" data-type="weight" data-id="' + esc(did) + '">＋ 체중</button><button type="button" class="btn" data-act="dlg" data-type="mat" data-id="' + esc(did) + '">＋ 병 교체</button></div>' +
     tpHTML(l) + szHTML(l) + '<section class="sec"><h2>분양 상태</h2>' + statusBlock('larvae', l) + '</section>' +
     '<section class="sec"><h2>일정</h2><div class="fields">' + dateFld('larvae', did, '부화일', 'hatchDate', l.hatchDate) + dateFld('larvae', did, '용화일', 'pupaDate', l.pupaDate) + dateFld('larvae', did, '우화일', 'eclosionDate', l.eclosionDate) + '</div></section>' +
@@ -1838,7 +1838,7 @@ function viewParent0(id) {
   sub.push('후손 ' + (kids.length + kidParents(p).length) + '마리');
   if (p.origin) sub.push('받은 곳 ' + esc(p.origin.nick || '친구') + ' (' + esc(p.origin.id) + ')');
   return '<a class="back" href="#parents">← 종충 목록</a><div class="dhead"><span class="tag lg">' + esc(p.id) + '</span><b style="font-size:20px">' + (SEX[p.sex] || '') + '</b>' + stBadge(p) + brHTML(p) + exHTML(p) + '</div>' + brLine(p) +
-    '<p class="dsub">' + sub.map((x, i) => (i === 0 ? esc(x) : x)).join(' · ') + '</p>' + blHead(p) + photosHTML('parents', p) +
+    '<p class="dsub">' + sub.map((x, i) => (i === 0 ? esc(x) : x)).join(' · ') + '</p>' + blHead(p) + photosHTML('parents', p) + lb412Btn('parents', p) +
     '<section class="sec"><h2>분양 상태</h2>' + statusBlock('parents', p) + '</section>' +
     '<section class="sec"><h2>기본 정보</h2><div class="fields">' + fld('종', inp('parents', did, 'species', 'text', p.species, ' list="sp-list" autocomplete="off"')) +
     selFld('parents', did, '성별', 'sex', [['', '미확인'], ['M', '♂ 수컷'], ['F', '♀ 암컷']], p.sex) + fld('크기 (mm)', inp('parents', did, 'size', 'number', p.size, ' inputmode="decimal" step="0.1" min="0"')) + mandFields('parents', p) +
@@ -1928,6 +1928,7 @@ function dlgHTML(d) {
   const tagOf = (id) => '<span class="tag">' + esc(id) + '</span>';
   const acts = (label) => '<div class="acts"><button type="button" class="btn" data-act="close">취소</button><button type="submit" class="btn pri">' + label + '</button></div>';
   if (t === 'qr') return qrDlgHTML(d);
+  if (t === 'lb412') return lb412DlgHTML(d);
   const memo = '<label><span>메모 (선택)</span><input id="f-memo" name="memo" type="text" autocomplete="off"></label>';
   const err = '<p class="err" id="f-err"></p>';
   if (t === 'weight') {
@@ -2492,6 +2493,13 @@ document.addEventListener('click', (e) => {
   else if (a === 'clearpos') mutate(t.dataset.k, t.dataset.id, (o) => { o.catchLat = null; o.catchLng = null; });
   else if (a === 'here') { if (!navigator.geolocation) toast('이 브라우저는 위치를 지원하지 않아요'); else navigator.geolocation.getCurrentPosition((p) => { mutate(t.dataset.k, t.dataset.id, (o) => { o.catchLat = posRound(p.coords.latitude); o.catchLng = posRound(p.coords.longitude); }); toast('대략적인 위치를 저장했어요'); }, () => toast('위치를 가져오지 못했어요. 좌표를 직접 입력하거나 지도 주소를 붙여넣어 주세요'), { enableHighAccuracy: false, timeout: 10000 }); }
   else if (a === 'qr') openDlg({ type: 'qr', k: t.dataset.k, id: t.dataset.id });
+  else if (a === 'lb412') lb412Open(t);
+  else if (a === 'lb412reset') lb412Reset();
+  else if (a === 'lb412edit') lb412Edit();
+  else if (a === 'lb412cancel') lb412Cancel();
+  else if (a === 'lb412ok') lb412Ok();
+  else if (a === 'lb412opt') lb412Toggle(t);
+  else if (a === 'lb412save') lb412Save();
   else if (a === 'qrsave') qrSave();
   else if (a === 'qrcopy') qrCopy();
   else if (a === 'main') mutate(t.dataset.k, t.dataset.id, (o) => { o.main = !o.main; });
@@ -2988,6 +2996,9 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.46', '2026-12-18', '라벨 출력 정보 수정', ['라벨 창은 개체 기록으로 자동 채워서 보여 주고, “✎ 수정”으로 줄마다 내용을 고칠 수 있어요. 고친 뒤 “저장”으로 확정하면 그 내용으로 이미지를 저장해요(개체 기록은 바뀌지 않아요).', '부모 혈통 정보가 없으면 “혈통미상” 대신 “무혈”로 나와요.']],
+  ['v1.45', '2026-12-18', '라벨 종충 정보를 혈통으로', ['40×12mm 라벨의 종충 정보가 부모의 관리번호 대신 부모의 혈통으로 나와요(예: ♂후슈 F2(81.2) ♀골드 F1(46)). 괄호는 부모 길이(mm)예요.']],
+  ['v1.44', '2026-12-18', '40×12mm 라벨', ['사육중 개체의 상세 화면에서 “🏷 40×12mm 라벨 만들기”를 누르면 관리번호·종·혈통·길이·악폭·종충 정보·입수일·우화일·분양자가 들어간 라벨 이미지를 만들어요.', '넣을 항목을 켜고 끌 수 있고(항목을 줄이면 글자가 커져요), 이미지는 40×12mm 크기 정보를 담아 저장돼요.']],
   ['v1.43', '2026-12-16', '분양 개체 모음', ['분양 완료한 개체는 유충·종충 목록 맨 아래의 “분양 개체 모음”에 따로 모아요. 기본은 접혀 있고, 누르면 펼쳐서 분양일·분양처와 함께 볼 수 있어요.', '위쪽의 “분양 완료” 칩은 없어졌어요. 홈의 분양 완료 숫자를 누르면 모음이 펼쳐진 채로 열려요.']],
   ['v1.42', '2026-12-15', '중복 창 안내 제거', ['이미 열려 있던 창을 새로고침했다는 안내창(닫기·여기서 계속)을 없앴어요. 같은 앱이 다른 창에 열려 있으면 기존 창은 지금처럼 새로고침돼요.']],
   ['v1.41', '2026-12-14', '교체 시 재고 자동 차감', ['젤리 교체와 병 교체를 기록하면 고른 자재의 재고가 자동으로 줄어요. 젤리는 사용 수량(기본 1개), 톱밥은 사용량(g, 비우면 병 크기의 약 75%), 균사는 사용량(기본 1블럭·병)을 적어요.', '재고가 모자라면 기록은 저장하고 있는 만큼만 빼요. 기록을 고치거나 지우면 빠졌던 재고도 되돌려요. 재고 수량을 입력하지 않은 자재는 줄이지 않아요.']],
@@ -3622,6 +3633,148 @@ function gvToggle(t) {
   var k = t.dataset.k; S.gvOpen = S.gvOpen || {}; S.gvOpen[k] = !S.gvOpen[k];
   var sec = t.closest('.gvsec'); if (sec) sec.classList.toggle('open', !!S.gvOpen[k]);
   t.setAttribute('aria-expanded', String(!!S.gvOpen[k]));
+}
+
+/* ---------- v1.44: 사육중 개체 40×12mm 라벨 ---------- */
+var LB412 = { W: 40, H: 12, S: 2, PX: 12 };
+var LB412_ITEMS = [['id', '관리번호'], ['species', '종'], ['bl', '혈통'], ['size', '길이·악폭'], ['par', '종충 혈통'], ['acq', '입수일'], ['ecl', '우화일'], ['src', '분양자']];
+var lb412Cur = null;
+function lb412Opts() {
+  var o = {}; LB412_ITEMS.forEach(function (x) { o[x[0]] = true; });
+  try { var s = JSON.parse(localStorage.getItem('staglog-lb412') || 'null'); if (s) LB412_ITEMS.forEach(function (x) { if (s[x[0]] === false) o[x[0]] = false; }); } catch (e) { /* ignore */ }
+  return o;
+}
+function lbD(s) {
+  var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(String(s || '')); if (!m) return '';
+  return m[1].slice(2) + '.' + m[2] + (m[3] ? '.' + m[3] : '');
+}
+function lbNum(v) { var n = parseFloat(v); return n > 0 ? (Math.round(n * 10) / 10) : null; }
+var lb412Ov = {}, lb412Mode = 'view', lb412Draft = null;
+function lb412Src() { return lb412Mode === 'edit' && lb412Draft ? lb412Draft : lb412Ov; }
+function lb412Fields(kind, r, o) {
+  var par = kind === 'parents';
+  var sx = r.sex === 'M' || r.sex === '♂' ? '♂' : r.sex === 'F' || r.sex === '♀' ? '♀' : '';
+  var len = lbNum(lenOf(r)), mand = '';
+  var a = lbNum(r.mandL), b = lbNum(r.mandR);
+  if (a && b) mand = '악폭 ' + a + '/' + b; else if (a || b) mand = '악폭 ' + (a || b);
+  var bl = blOf(r), blt = (o.bl && (bl.line || bl.wild || bl.gen != null)) ? blName(bl) : '';
+  var parT = '';
+  if (o.par) {
+    var lin = lineageOf(r, 1), pt = function (sym, n) { if (!n || !n.id) return ''; var pb = blCalc(n); return sym + ((pb.line || pb.wild || pb.gen != null) ? blName(pb) : '무혈') + (lbNum(n.size) ? '(' + lbNum(n.size) + ')' : ''); };
+    parT = [pt('♂', lin.sire), pt('♀', lin.dam)].filter(Boolean).join(' ');
+  }
+  var acq = r.purchaseDate || (isWild(r) && r.catchDate) || '';
+  var d1 = o.acq ? (acq ? '입수 ' + lbD(acq) : (!par && r.hatchDate && !r.purchaseDate ? '부화 ' + lbD(r.hatchDate) : '')) : '';
+  var d2 = o.ecl && r.eclosionDate ? '우화 ' + lbD(r.eclosionDate) : '';
+  var s = String(r.source || '').trim() || (isWild(r) && r.catchPlace ? '채집 ' + r.catchPlace : '');
+  return [
+    { k: 'id', label: '관리번호·성별', on: o.id, auto: r.id + (sx ? ' ' + sx : '') },
+    { k: 'size', label: '길이·악폭', on: o.size, auto: [len ? len + 'mm' : '', mand].filter(Boolean).join(' ') },
+    { k: 'sp', label: '종·혈통', on: o.species || o.bl, auto: [o.species ? (r.species || '') : '', blt].filter(Boolean).join(' · ') },
+    { k: 'par', label: '종충 혈통', on: o.par, auto: parT },
+    { k: 'dt', label: '입수일·우화일', on: o.acq || o.ecl, auto: [d1, d2].filter(Boolean).join(' · ') },
+    { k: 'src', label: '분양자', on: o.src, auto: o.src && s ? '분양자 ' + s : '' }
+  ].map(function (f) { var sv = lb412Src(); f.text = sv[f.k] !== undefined ? sv[f.k] : f.auto; return f; }).filter(function (f) { return f.on; });
+}
+function lb412Rows(kind, r, o) {
+  var F = lb412Fields(kind, r, o), g = {}, rows = [];
+  F.forEach(function (f) { g[f.k] = f.text; });
+  var r1 = { left: g.id || '', right: g.size || '', big: true };
+  if (r1.left || r1.right) rows.push(r1);
+  ['sp', 'par', 'dt', 'src'].forEach(function (k) { if (g[k]) rows.push({ left: g[k] }); });
+  return rows;
+}
+function lb412Canvas(kind, r, o) {
+  var rows = lb412Rows(kind, r, o), S = LB412.S, W = LB412.W * LB412.PX, H = LB412.H * LB412.PX, P = 5;
+  var c = document.createElement('canvas'); c.width = W * S; c.height = H * S; var x = c.getContext('2d');
+  x.scale(S, S); x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000000'; x.textBaseline = 'middle';
+  var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
+  var minF = 99;
+  if (!rows.length) { x.font = '16px ' + fam; x.fillStyle = '#666'; x.fillText('표시할 항목을 고르세요', P, H / 2); return { canvas: c, rows: rows, minF: 0 }; }
+  var units = rows.reduce(function (n, rw) { return n + (rw.big ? 1.25 : 1); }, 0), lh0 = (H - 2 * P) / units, y = P;
+  rows.forEach(function (rw) {
+    var lh = lh0 * (rw.big ? 1.25 : 1), f = Math.min(Math.floor(lh * 0.86), rw.big ? 34 : 28), wt = rw.big ? '700 ' : '500 ';
+    var maxW = W - 2 * P, txtL = rw.left || '', txtR = rw.right || '';
+    var meas = function (fs) { x.font = wt + fs + 'px ' + fam; return x.measureText(txtL).width + (txtR ? x.measureText(txtR).width + 10 : 0); };
+    while (f > 13 && meas(f) * 0.72 > maxW) f -= 1;
+    var w = meas(f), k = w > maxW ? maxW / w : 1;
+    minF = Math.min(minF, Math.round(f * k));
+    x.save(); x.translate(P, y + lh / 2); x.scale(k, 1); x.font = wt + f + 'px ' + fam; x.textAlign = 'left'; x.fillText(txtL, 0, 0);
+    if (txtR) { x.textAlign = 'right'; x.fillText(txtR, (maxW / k), 0); }
+    x.restore(); y += lh;
+  });
+  return { canvas: c, rows: rows, minF: minF };
+}
+function lb412Crc(buf) {
+  var t = lb412Crc.t; if (!t) { t = lb412Crc.t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+  var crc = 0xFFFFFFFF; for (var i = 0; i < buf.length; i++) crc = t[(crc ^ buf[i]) & 255] ^ (crc >>> 8); return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+// PNG에 실제 크기(40×12mm) 정보(pHYs)를 넣어, 라벨 프로그램이 크기를 맞게 읽게 한다
+function lb412Png(bytes, pxPerMm) {
+  var ppm = Math.round(pxPerMm * 1000), body = new Uint8Array(13);
+  body.set([0x70, 0x48, 0x59, 0x73], 0);
+  [ppm, ppm].forEach(function (v, i) { body[4 + i * 4] = v >>> 24 & 255; body[5 + i * 4] = v >>> 16 & 255; body[6 + i * 4] = v >>> 8 & 255; body[7 + i * 4] = v & 255; });
+  body[12] = 1;
+  var crc = lb412Crc(body), chunk = new Uint8Array(21);
+  chunk.set([0, 0, 0, 9], 0); chunk.set(body, 4); chunk.set([crc >>> 24 & 255, crc >>> 16 & 255, crc >>> 8 & 255, crc & 255], 17);
+  var out = new Uint8Array(bytes.length + 21); out.set(bytes.subarray(0, 33), 0); out.set(chunk, 33); out.set(bytes.subarray(33), 54);
+  return out;
+}
+function lb412DlgHTML(d) {
+  var r = byId(S[d.k], d.id); if (!r) return '';
+  var o = lb412Opts(), out = lb412Canvas(d.k, r, o), edit = lb412Mode === 'edit';
+  lb412Cur = { canvas: out.canvas, name: 'label-40x12_' + r.id + '.png' };
+  var img = '<img class="lbimg" alt="40×12mm 라벨 미리보기" style="width:100%;max-width:420px;aspect-ratio:10/3;display:block;margin:0 auto;border:1px dashed var(--line,#8884);border-radius:4px;background:#fff" src="' + out.canvas.toDataURL('image/png') + '">';
+  var small = out.minF && out.minF < 17;
+  var warn = '<p class="hint" id="lbwarn"' + (small ? '' : ' hidden') + ' style="color:var(--warn,#8a5200)">⚠ 글자가 많이 작아요. 항목을 줄이거나 문구를 짧게 고쳐 보세요.</p>';
+  var head = '<h2>40×12mm 라벨 <span class="tag">' + esc(r.id) + '</span></h2>';
+  if (edit) {
+    return head + img + warn +
+      '<p class="hint" style="margin:10px 0 6px">출력할 내용을 고친 뒤 <b>저장</b>을 누르면 확정돼요(개체 기록은 바뀌지 않아요). 비우면 그 줄은 빠져요.</p>' +
+      lb412Fields(d.k, r, o).map(function (f) { return '<label class="lbf" style="display:block;margin:0 0 6px"><span style="font-size:11px;color:var(--muted)">' + f.label + '</span><input type="text" data-lbf="' + f.k + '" autocomplete="off" value="' + esc(f.text) + '"></label>'; }).join('') +
+      '<div style="margin:2px 0 8px"><button type="button" class="btn" data-act="lb412reset">자동 값으로 되돌리기</button></div>' +
+      '<div class="acts"><button type="button" class="btn" data-act="lb412cancel">취소</button><button type="button" class="btn pri" data-act="lb412ok">저장</button></div>';
+  }
+  var chips = LB412_ITEMS.map(function (x) { return '<button type="button" class="chip" data-act="lb412opt" data-o="' + x[0] + '" data-k="' + d.k + '" data-id="' + esc(d.id) + '" aria-pressed="' + (o[x[0]] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('');
+  var edited = Object.keys(lb412Ov).length > 0;
+  return head + img + warn +
+    '<p class="hint" style="margin:8px 0 6px">' + (edited ? '✎ 고친 내용으로 만들어졌어요. ' : '개체 기록에서 자동으로 채웠어요. ') + '넣을 항목을 고르세요. 항목을 줄이면 글자가 커져요.</p><div class="chips" style="flex-wrap:wrap">' + chips + '</div>' +
+    '<p class="hint">이미지는 40×12mm 크기(960×288px)로 저장돼요. 라벨 프린터 앱에서 이 이미지를 불러와 가로 40mm·세로 12mm 라벨지에 맞춰 인쇄하세요.</p>' +
+    '<div class="acts"><button type="button" class="btn" data-act="close">닫기</button><button type="button" class="btn" data-act="lb412edit">✎ 수정</button><button type="button" class="btn pri" data-act="lb412save">이미지 저장</button></div>';
+}
+function lb412Re() { if (S.dlg && S.dlg.type === 'lb412') openDlg({ type: 'lb412', k: S.dlg.k, id: S.dlg.id }); }
+function lb412Open(t) { lb412Ov = {}; lb412Draft = null; lb412Mode = 'view'; openDlg({ type: 'lb412', k: t.dataset.k, id: t.dataset.id }); }
+function lb412Edit() { lb412Draft = JSON.parse(JSON.stringify(lb412Ov)); lb412Mode = 'edit'; lb412Re(); }
+function lb412Cancel() { lb412Draft = null; lb412Mode = 'view'; lb412Re(); }
+function lb412Ok() { lb412Ov = lb412Draft || lb412Ov; lb412Draft = null; lb412Mode = 'view'; lb412Re(); toast('수정한 내용으로 확정했어요. 이미지 저장을 누르세요'); }
+function lb412Reset() { if (lb412Mode === 'edit') lb412Draft = {}; else lb412Ov = {}; lb412Re(); }
+document.addEventListener('input', function (e) {
+  var t = e.target; if (!t || !t.dataset || !t.dataset.lbf || !S.dlg || S.dlg.type !== 'lb412' || lb412Mode !== 'edit' || !lb412Draft) return;
+  lb412Draft[t.dataset.lbf] = t.value;
+  var r = byId(S[S.dlg.k], S.dlg.id); if (!r) return;
+  var out = lb412Canvas(S.dlg.k, r, lb412Opts());
+  var img = document.querySelector('.lbimg'); if (img) img.src = out.canvas.toDataURL('image/png');
+  var w = document.getElementById('lbwarn'); if (w) w.hidden = !(out.minF && out.minF < 17);
+});
+function lb412Toggle(t) {
+  if (lb412Mode === 'edit') return;
+  var o = lb412Opts(), k = t.dataset.o; o[k] = !o[k];
+  try { localStorage.setItem('staglog-lb412', JSON.stringify(o)); } catch (e) { /* ignore */ }
+  openDlg({ type: 'lb412', k: t.dataset.k, id: t.dataset.id });
+}
+function lb412Save() {
+  if (!lb412Cur || lb412Mode === 'edit') return;
+  lb412Cur.canvas.toBlob(function (bl) {
+    if (!bl) { toast('이미지를 만들지 못했어요'); return; }
+    bl.arrayBuffer().then(function (ab) {
+      var u8 = new Uint8Array(ab), png = u8[0] === 0x89 && u8[12] === 0x49 ? lb412Png(u8, LB412.PX * LB412.S) : u8;
+      saveFile(lb412Cur.name, png, 'image/png').then(function (ok) { if (ok) toast('라벨 이미지를 저장했어요'); });
+    });
+  }, 'image/png');
+}
+function lb412Btn(kind, r) {
+  if (statusOf(r) !== 'rearing') return '';
+  return '<div style="margin:10px 0 0"><button type="button" class="btn" data-act="lb412" data-k="' + kind + '" data-id="' + esc(r.id) + '">🏷 40×12mm 라벨 만들기</button></div>';
 }
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
