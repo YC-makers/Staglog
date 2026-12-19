@@ -499,7 +499,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.48', APP_DATE = '2026-12-14';
+const APP_VERSION = 'v1.49', APP_DATE = '2026-12-14';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2039,6 +2039,7 @@ function dlgHTML(d) {
   if (t === 'xlprev') return xlPrevHTML();
   if (t === 'menu') return menuHTML();
   if (t === 'phmenu') return phMenuHTML(d);
+  if (t === 'tips') return tipsHTML();
   if (t === 'hist') return histHTML();
   if (t === 'apikey') return apiGuideHTML();
   if (t === 'mw') return mwDlg(d, memo, err, acts, tagOf);
@@ -3003,6 +3004,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.49', '2026-12-19', '사용 팁 버튼', ['상단 “💡 팁” 버튼을 누르면 시작, 유충 기록, 교배, 홈·할 일, 자재·라벨, 백업 요령을 짧게 볼 수 있어요.']],
   ['v1.48', '2026-12-19', '라벨 크기 직접 입력', ['라벨 만들기 창에서 가로·세로 크기(mm)를 직접 입력하거나 자주 쓰는 크기(40×12, 30×15, 50×30, 60×40, 70×50)를 눌러 고를 수 있어요.', '입력한 크기에 맞춰 글자 배치와 이미지(1mm당 24px)가 바뀌고, 크기는 기억돼요.']],
   ['v1.47', '2026-12-19', '엑셀 입력 양식·불러오기', ['데이터 관리에서 “엑셀 입력 양식 내려받기”로 종충·유충·체중기록 양식을 받아, 채운 뒤 “엑셀에서 불러오기”로 한꺼번에 등록할 수 있어요(대량 사육용).', '관리번호를 비우면 자동으로 붙고, 유충은 마릿수를 적으면 한 줄로 여러 마리를 만들어요. 불러오기 전에 미리보기에서 추가될 개수와 건너뛰는 줄(이미 있는 번호·잘못된 값)을 확인해요. 기존 기록은 바꾸지 않아요.']],
   ['v1.46', '2026-12-18', '라벨 출력 정보 수정', ['라벨 창은 개체 기록으로 자동 채워서 보여 주고, “✎ 수정”으로 줄마다 내용을 고칠 수 있어요. 고친 뒤 “저장”으로 확정하면 그 내용으로 이미지를 저장해요(개체 기록은 바뀌지 않아요).', '부모 혈통 정보가 없으면 “혈통미상” 대신 “무혈”로 나와요.']],
@@ -3058,6 +3060,19 @@ function histHTML() {
   HIST.forEach(function (x) { h += '<div class="hv"><b>' + esc(x[0]) + '</b> <span class="muted">' + esc(x[1]) + '</span> · ' + esc(x[2]) + '<ul>' + x[3].map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></div>'; });
   return h + '</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
 }
+var TIPS = [
+  ['처음 시작', ['아래 ＋ 버튼이나 홈의 “종충 추가 / 유충 추가”로 개체를 등록해요. 관리번호는 비워 두면 자동으로 붙어요.', '많은 개체는 ⋯ 메뉴 → 백업·복원·엑셀 → “엑셀 입력 양식”으로 한꺼번에 올릴 수 있어요.', '폰 브라우저 메뉴의 “홈 화면에 추가”를 하면 앱처럼 열려요.']],
+  ['유충 기록', ['유충 상세에서 체중을 기록해요. 체중과 병 교체를 같이 기록할 수 있고, 병은 최대 5병까지 적어요.', '병 교체 때 령(1·2·3령), 사육통 크기, 균사/톱밥을 골라요.', '왕사슴벌레·넓적사슴벌레는 체중을 넣으면 예상 성충 체장이 나와요(3령 후기 최대 체중 기준).', '“추천 사육 온도”는 병 교체 횟수와 경과일로 정해져요.']],
+  ['종충·교배', ['수컷은 우화 후 3개월, 암컷은 6개월이 지나면 “교배 가능”이 표시돼요.', '교배 → 산란 세팅 → 세팅 해체 후 산란 결과를 기록해요. 해체 전에는 산란으로 세지 않아요.', '부모를 연결하면 혈통(F 세대)이 자동으로 계산돼요.']],
+  ['홈 · 할 일', ['홈에서 성장 단계, 종별 현황, 산란 세팅 진행을 한눈에 봐요.', '병 교체는 마지막 교체 후 3개월, 젤리 교체는 교체 후 1주일이 지나면 할 일에 떠요.', '분양한 개체는 목록 맨 아래 “분양 개체”에 접혀서 모여 있어요.']],
+  ['자재 · 라벨', ['자재에 재고 수량을 적어 두면 병 교체·젤리 교체를 기록할 때 자동으로 줄어요.', '개체 상세의 “라벨 만들기”에서 크기(mm)를 직접 정하고, “수정”으로 내용을 고친 뒤 이미지로 저장해요.', '라벨 사진으로 입력하려면 ⋯ 메뉴의 “API 키 발급 방법”을 따라 키를 넣어요.']],
+  ['내 기록 지키기', ['기록은 이 폰의 브라우저에만 저장돼요. 정기적으로 “백업 파일 저장”을 눌러 두세요.', '폰을 바꾸거나 브라우저 데이터를 지우기 전에는 꼭 백업하고, 새 폰에서 “백업 파일에서 복원”을 해요.', 'Claude 안의 앱과 GitHub 주소의 앱은 저장소가 따로라서 기록이 자동으로 합쳐지지 않아요.']]
+];
+function tipsHTML() {
+  var h = '<form data-form="none"><h2>사용 팁</h2><div class="tips" style="max-height:62vh;overflow:auto;margin:4px 0 8px">';
+  TIPS.forEach(function (g) { h += '<h3 style="font-size:14px;margin:12px 0 4px">' + esc(g[0]) + '</h3><ul style="margin:0;padding-left:18px;line-height:1.6;font-size:13px">' + g[1].map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; });
+  return h + '</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
+}
 function apiGuideInner() {
   return '<ol style="padding-left:20px;line-height:1.7;margin:6px 0"><li><b>console.anthropic.com</b> 에 접속해 로그인(또는 가입)해요. Claude 앱 구독과는 별개 계정·요금이에요.</li>' +
     '<li>왼쪽(또는 설정) 메뉴의 <b>Billing</b>에서 결제 수단을 등록하고 소액(예: $5)을 충전해요. 충전이 없으면 키가 있어도 인식이 안 돼요.</li>' +
@@ -3078,7 +3093,8 @@ function menuHTML() {
 function menuInit() {
   if (typeof document === 'undefined') return;
   var r = document.querySelector('.top .right'); if (!r || document.getElementById('menubtn')) return;
-  var b = document.createElement('button'); b.type = 'button'; b.id = 'menubtn'; b.className = 'mini'; b.setAttribute('data-act', 'dlg'); b.setAttribute('data-type', 'menu'); b.setAttribute('aria-label', '메뉴'); b.textContent = '⋯'; r.appendChild(b);
+  var b = document.createElement('button'); b.type = 'button'; b.id = 'menubtn'; b.className = 'mini'; b.setAttribute('data-act', 'dlg'); b.setAttribute('data-type', 'menu'); b.setAttribute('aria-label', '메뉴'); b.textContent = '⋯';
+  var tb = document.createElement('button'); tb.type = 'button'; tb.id = 'tipsbtn'; tb.className = 'mini'; tb.setAttribute('data-act', 'dlg'); tb.setAttribute('data-type', 'tips'); tb.setAttribute('aria-label', '사용 팁'); tb.textContent = '💡 팁'; r.appendChild(tb); r.appendChild(b);
 }
 /* ---- 유충 악폭 ---- */
 function sortedMw(l) { return (l.mws || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); }
