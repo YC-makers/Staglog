@@ -499,7 +499,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.46', APP_DATE = '2026-12-14';
+const APP_VERSION = 'v1.47', APP_DATE = '2026-12-14';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2026,7 +2026,9 @@ function dlgHTML(d) {
       '<div style="display:grid;gap:8px;margin:12px 0">' +
       '<button type="button" class="btn pri" data-act="backup">백업 파일 저장 (복원용)</button>' +
       '<button type="button" class="btn" data-act="restorepick">백업 파일에서 복원</button>' +
-      '<button type="button" class="btn" data-act="export">엑셀로 내보내기 (보기용)</button>' + (isStandalone() ? '' : '<button type="button" class="btn" data-act="dlg" data-type="a2hs">홈 화면에 추가</button>') + '</div>' +
+      '<button type="button" class="btn" data-act="export">엑셀로 내보내기 (보기용)</button>' +
+      '<button type="button" class="btn" data-act="xltemplate">엑셀 입력 양식 내려받기 (대량 입력용)</button>' +
+      '<button type="button" class="btn" data-act="xlpick">엑셀에서 불러오기</button>' + (isStandalone() ? '' : '<button type="button" class="btn" data-act="dlg" data-type="a2hs">홈 화면에 추가</button>') + '</div>' +
       '<p class="hint">앱 버전 ' + APP_VERSION + ' (' + APP_DATE + ')</p><p class="hint">마지막 백업: ' + (lb ? esc(lb) : '없음') + '</p>' +
       '<p class="hint">브라우저의 사이트 데이터를 지우거나 폰을 바꾸면 기록이 사라져요. 백업 파일은 메일이나 클라우드에 따로 보관해 두세요. 엑셀 파일은 복원에 쓸 수 없어요.</p>' +
       '<div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
@@ -2034,6 +2036,7 @@ function dlgHTML(d) {
   if (t === 'label') return lbDlgHTML();
   if (t === 'pedit') return peDlgHTML();
   if (t === 'a2hs') return a2hsDlgHTML();
+  if (t === 'xlprev') return xlPrevHTML();
   if (t === 'menu') return menuHTML();
   if (t === 'phmenu') return phMenuHTML(d);
   if (t === 'hist') return histHTML();
@@ -2511,6 +2514,9 @@ document.addEventListener('click', (e) => {
   else if (a === 'accept') { setFollows(myFollows().concat([t.dataset.uid])); toast('친구가 됐어요'); }
   else if (a === 'import') importItem(t.dataset.uid, t.dataset.key);
   else if (a === 'export') exportXlsx();
+  else if (a === 'xltemplate') xlTemplateExport();
+  else if (a === 'xlpick') xlPick();
+  else if (a === 'xlcommit') xlCommit();
   else if (a === 'backup') backupData();
   else if (a === 'a2hsgo') a2hsGo();
   else if (a === 'setline') mutate(t.dataset.k, t.dataset.id, (o) => { o.line = t.dataset.v || ''; });
@@ -2996,6 +3002,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.47', '2026-12-19', '엑셀 입력 양식·불러오기', ['데이터 관리에서 “엑셀 입력 양식 내려받기”로 종충·유충·체중기록 양식을 받아, 채운 뒤 “엑셀에서 불러오기”로 한꺼번에 등록할 수 있어요(대량 사육용).', '관리번호를 비우면 자동으로 붙고, 유충은 마릿수를 적으면 한 줄로 여러 마리를 만들어요. 불러오기 전에 미리보기에서 추가될 개수와 건너뛰는 줄(이미 있는 번호·잘못된 값)을 확인해요. 기존 기록은 바꾸지 않아요.']],
   ['v1.46', '2026-12-18', '라벨 출력 정보 수정', ['라벨 창은 개체 기록으로 자동 채워서 보여 주고, “✎ 수정”으로 줄마다 내용을 고칠 수 있어요. 고친 뒤 “저장”으로 확정하면 그 내용으로 이미지를 저장해요(개체 기록은 바뀌지 않아요).', '부모 혈통 정보가 없으면 “혈통미상” 대신 “무혈”로 나와요.']],
   ['v1.45', '2026-12-18', '라벨 종충 정보를 혈통으로', ['40×12mm 라벨의 종충 정보가 부모의 관리번호 대신 부모의 혈통으로 나와요(예: ♂후슈 F2(81.2) ♀골드 F1(46)). 괄호는 부모 길이(mm)예요.']],
   ['v1.44', '2026-12-18', '40×12mm 라벨', ['사육중 개체의 상세 화면에서 “🏷 40×12mm 라벨 만들기”를 누르면 관리번호·종·혈통·길이·악폭·종충 정보·입수일·우화일·분양자가 들어간 라벨 이미지를 만들어요.', '넣을 항목을 켜고 끌 수 있고(항목을 줄이면 글자가 커져요), 이미지는 40×12mm 크기 정보를 담아 저장돼요.']],
@@ -3775,6 +3782,248 @@ function lb412Save() {
 function lb412Btn(kind, r) {
   if (statusOf(r) !== 'rearing') return '';
   return '<div style="margin:10px 0 0"><button type="button" class="btn" data-act="lb412" data-k="' + kind + '" data-id="' + esc(r.id) + '">🏷 40×12mm 라벨 만들기</button></div>';
+}
+
+/* ---------- v1.47: 엑셀 입력 양식 내보내기 / 엑셀에서 불러오기 ---------- */
+var XL_MAX_ROWS = 2000;
+function xlTemplateSheets() {
+  var guide = [['항목', '설명'],
+    ['사용 순서', '① 아래 시트(종충·유충·체중기록)에 기록을 채웁니다. ② 저장한 뒤 StagLog의 데이터 관리 → “엑셀에서 불러오기”로 이 파일을 고릅니다. ③ 미리보기에서 확인하고 “추가하기”를 누릅니다.'],
+    ['예시 줄', '각 시트 2행의 “예시” 줄은 불러올 때 무시돼요. 지우거나 그 위에 덮어써도 돼요.'],
+    ['관리번호', '비우면 자동으로 붙어요(종충은 P-001…, 유충은 L-001… 또는 어미번호-01…). 이미 앱에 있는 관리번호는 건너뛰고 덮어쓰지 않아요.'],
+    ['성별', '수컷·암컷 (♂·♀·M·F도 인식해요)'],
+    ['날짜', '2026-11-02 형식을 권장해요. 엑셀 날짜 칸, 2026.11.02, 26.11.02, 2026-11(월까지)도 인식해요. 오늘보다 미래 날짜는 무시돼요.'],
+    ['숫자', '크기·악폭은 mm, 체중은 g로 숫자만 적어요.'],
+    ['아비·어미', '앱에 있거나 같은 파일에 적은 종충의 관리번호를 적어요.'],
+    ['마릿수(유충)', '유충 시트에서 관리번호를 비우고 마릿수를 적으면, 그 수만큼 유충이 한꺼번에 만들어져요(최대 100). 어미를 적으면 “어미번호-01, -02…”로 번호가 붙어요.'],
+    ['체중기록', '이미 있는 유충(또는 같은 파일의 유충) 관리번호에만 붙일 수 있어요. 같은 날짜는 값을 덮어써요.'],
+    ['최대 줄 수', '시트마다 ' + XL_MAX_ROWS + '줄까지 읽어요.']];
+  return [
+    { name: '안내', rows: guide },
+    { name: '종충', rows: [['관리번호', '성별', '종', '크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '구입일', '입수 출처', '우화일', '혈통', '세대(F)', '아비(관리번호)', '어미(관리번호)', '메모'],
+      ['예시', '수컷', '왕사슴벌레', 78.5, 12.1, 12.3, '2026-11-02', '곤카 밤비', '2026-05-14', '후슈', 2, 'P-001', 'P-002', '예시 줄은 무시돼요']] },
+    { name: '유충', rows: [['관리번호', '마릿수', '종', '성별', '어미(관리번호)', '아비(관리번호)', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '구입일', '입수 출처', '혈통', '세대(F)', '메모'],
+      ['예시', 1, '넓적사슴벌레', '', 'P-002', 'P-001', '2026-08-01', '', '', '', '', '', '', '', '', '', '관리번호를 비우고 마릿수를 적으면 한꺼번에 만들어져요']] },
+    { name: '체중기록', rows: [['관리번호', '날짜', '령', '체중(g)', '메모'], ['예시', '2026-11-01', '2령', 4.5, '']] }
+  ];
+}
+async function xlTemplateExport() {
+  if (await saveFile('staglog-import-template.xlsx', makeXlsx(xlTemplateSheets()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) toast('입력 양식을 저장했어요. 채운 뒤 “엑셀에서 불러오기”로 가져오세요');
+}
+/* ---- xlsx 읽기 (외부 라이브러리 없이) ---- */
+async function xlInflate(data) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('이 브라우저는 엑셀 압축 해제를 지원하지 않아요. 최신 Chrome·삼성 인터넷·Safari에서 열어 주세요.');
+  var ds = new DecompressionStream('deflate-raw');
+  var buf = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
+  return new Uint8Array(buf);
+}
+async function xlUnzip(buf) {
+  var u8 = new Uint8Array(buf), dv = new DataView(buf), e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('엑셀(.xlsx) 파일이 아니에요.');
+  var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), out = {}, dec = new TextDecoder(), total = 0;
+  for (var i = 0; i < n; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('엑셀 파일 구조를 읽지 못했어요.');
+    var method = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), usz = dv.getUint32(p + 24, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    var name = dec.decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
+    if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^\/]+\.xml)$/.test(name)) continue;
+    total += usz; if (total > 60 * 1024 * 1024) throw new Error('파일이 너무 커요.');
+    var s = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), raw = u8.subarray(s, s + csz);
+    out[name] = method === 0 ? raw : method === 8 ? await xlInflate(raw) : null;
+    if (!out[name]) throw new Error('지원하지 않는 압축 방식이에요.');
+  }
+  return out;
+}
+function xlXml(bytes) {
+  var d = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
+  if (d.getElementsByTagName('parsererror').length) throw new Error('엑셀 파일 내용을 읽지 못했어요.');
+  return d;
+}
+function xlCol(ref) { var m = /^([A-Z]+)/.exec(ref || ''), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64); return n - 1; }
+function xlTexts(el) {
+  var s = '', ts = el.getElementsByTagName('t');
+  for (var i = 0; i < ts.length; i++) { var par = ts[i].parentNode; if (par && par.nodeName === 'rPh') continue; s += ts[i].textContent; }
+  return s;
+}
+async function xlRead(buf) {
+  var z = await xlUnzip(buf);
+  if (!z['xl/workbook.xml']) throw new Error('엑셀(.xlsx) 파일이 아니에요.');
+  var shared = [];
+  if (z['xl/sharedStrings.xml']) { var sis = xlXml(z['xl/sharedStrings.xml']).getElementsByTagName('si'); for (var i = 0; i < sis.length; i++) shared.push(xlTexts(sis[i])); }
+  var rels = {}, rl = z['xl/_rels/workbook.xml.rels'] ? xlXml(z['xl/_rels/workbook.xml.rels']).getElementsByTagName('Relationship') : [];
+  for (i = 0; i < rl.length; i++) rels[rl[i].getAttribute('Id')] = rl[i].getAttribute('Target');
+  var shs = xlXml(z['xl/workbook.xml']).getElementsByTagName('sheet'), out = [];
+  for (i = 0; i < shs.length; i++) {
+    var rid2 = shs[i].getAttribute('r:id') || shs[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    var tg = rels[rid2] || ''; tg = tg.replace(/^\/?(xl\/)?/, 'xl/'); if (/^xl\/xl\//.test(tg)) tg = tg.slice(3);
+    var bytes = z[tg]; if (!bytes) continue;
+    var rows = [], rs = xlXml(bytes).getElementsByTagName('row');
+    for (var r = 0; r < rs.length && rows.length < XL_MAX_ROWS + 5; r++) {
+      var ri = parseInt(rs[r].getAttribute('r'), 10) - 1, cs = rs[r].getElementsByTagName('c'), arr = [];
+      for (var c = 0; c < cs.length; c++) {
+        var ci = xlCol(cs[c].getAttribute('r')); if (ci < 0) ci = arr.length;
+        var t = cs[c].getAttribute('t'), ve = cs[c].getElementsByTagName('v')[0], v = ve ? ve.textContent : '', val;
+        if (t === 's') val = shared[parseInt(v, 10)] || '';
+        else if (t === 'inlineStr') val = xlTexts(cs[c]);
+        else if (t === 'b') val = v === '1' ? 'TRUE' : 'FALSE';
+        else if (t === 'str' || t === 'e') val = t === 'e' ? '' : v;
+        else val = v === '' ? '' : (isFinite(Number(v)) ? Number(v) : v);
+        arr[ci] = val;
+      }
+      for (c = 0; c < arr.length; c++) if (arr[c] === undefined) arr[c] = '';
+      rows[isNaN(ri) ? rows.length : ri] = arr;
+    }
+    for (r = 0; r < rows.length; r++) if (!rows[r]) rows[r] = [];
+    out.push({ name: shs[i].getAttribute('name') || '', rows: rows });
+  }
+  return out;
+}
+/* ---- 값 정리 ---- */
+function xlDate(v) {
+  if (v === '' || v == null) return { v: '' };
+  if (typeof v === 'number' && v > 25569 && v < 80000) {
+    var d = new Date(Math.round((v - 25569) * 864e5)), s = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    var n1 = normDate(s); return n1 ? { v: n1 } : { bad: true };
+  }
+  var n = normDate(String(v)); return n ? { v: n } : { bad: true };
+}
+function xlHeadKey(h) {
+  return String(h == null ? '' : h).replace(/\([^)]*\)/g, '').replace(/[\s_·\-]/g, '').toLowerCase();
+}
+var XL_COLS = {
+  parents: { id: ['관리번호', '번호', 'id'], sex: ['성별'], species: ['종', '품종', '종류'], size: ['크기', '체장', '길이'], mandL: ['악폭좌', '왼쪽악폭', '좌악폭', '악폭l'], mandR: ['악폭우', '오른쪽악폭', '우악폭', '악폭r'], purchaseDate: ['구입일', '입수일', '구매일'], source: ['입수출처', '출처', '구입처', '분양자'], eclosionDate: ['우화일'], line: ['혈통', '라인', '계통명'], gen: ['세대', 'f', '세대f'], sireId: ['아비', '부', '아비관리번호'], damId: ['어미', '모', '어미관리번호'], notes: ['메모', '비고'] },
+  larvae: { id: ['관리번호', '번호', 'id'], count: ['마릿수', '수량', '개수'], species: ['종', '품종', '종류'], sex: ['성별'], motherId: ['어미', '모', '어미관리번호'], fatherId: ['아비', '부', '아비관리번호'], hatchDate: ['부화일'], pupaDate: ['용화일'], eclosionDate: ['우화일'], adultSize: ['우화후크기', '크기', '체장'], mandL: ['악폭좌', '왼쪽악폭', '좌악폭'], mandR: ['악폭우', '오른쪽악폭', '우악폭'], purchaseDate: ['구입일', '입수일', '구매일'], source: ['입수출처', '출처', '구입처', '분양자'], line: ['혈통', '라인'], gen: ['세대', 'f', '세대f'], notes: ['메모', '비고'] },
+  weights: { id: ['관리번호', '번호', 'id'], date: ['날짜', '측정일', '일자'], stage: ['령', '단계'], g: ['체중', '무게'], memo: ['메모', '비고'] }
+};
+var XL_DATES = { purchaseDate: 1, eclosionDate: 1, hatchDate: 1, pupaDate: 1, date: 1 };
+function xlMap(kind, head) {
+  var map = {}, defs = XL_COLS[kind];
+  head.forEach(function (h, i) { var k = xlHeadKey(h); if (!k) return; Object.keys(defs).forEach(function (f) { if (map[f] == null && defs[f].indexOf(k) >= 0) map[f] = i; }); });
+  return map;
+}
+function xlSheetKind(name) {
+  var n = String(name || '').replace(/\s/g, '');
+  if (/^종충/.test(n)) return 'parents'; if (/^유충/.test(n)) return 'larvae'; if (/^체중/.test(n)) return 'weights';
+  return '';
+}
+function xlPlan(sheets) {
+  var plan = { parents: [], larvae: [], weights: [], issues: [], skipped: 0, seen: {}, sheets: 0 };
+  var W = function (sheet, row, msg) { plan.issues.push({ lv: 'warn', sheet: sheet, row: row, msg: msg }); };
+  var E = function (sheet, row, msg) { plan.issues.push({ lv: 'err', sheet: sheet, row: row, msg: msg }); plan.skipped++; };
+  var fileIds = {};
+  ['parents', 'larvae', 'weights'].forEach(function (kind) {
+    sheets.filter(function (s) { return xlSheetKind(s.name) === kind; }).forEach(function (sh) {
+      var hi = 0; while (hi < sh.rows.length && !(sh.rows[hi] || []).some(function (x) { return String(x).trim(); })) hi++;
+      var head = sh.rows[hi]; if (!head) return;
+      var map = xlMap(kind, head); if (map.id == null && kind !== 'larvae' && kind !== 'parents') { W(sh.name, 1, '“관리번호” 열을 찾지 못해 이 시트는 건너뛰었어요'); return; }
+      if (kind === 'weights' && (map.id == null || map.date == null || map.g == null)) { W(sh.name, hi + 1, '관리번호·날짜·체중 열을 찾지 못해 이 시트는 건너뛰었어요'); return; }
+      if (kind !== 'weights' && map.id == null && map.species == null) { W(sh.name, hi + 1, '머리글(관리번호·종 등)을 찾지 못해 이 시트는 건너뛰었어요'); return; }
+      plan.sheets++;
+      var cell = function (row, f) { var i = map[f]; return i == null ? '' : (row[i] == null ? '' : row[i]); };
+      var txt = function (row, f) { return String(cell(row, f)).trim(); };
+      for (var r = hi + 1; r < sh.rows.length && r - hi <= XL_MAX_ROWS; r++) {
+        var row = sh.rows[r] || [], rn = r + 1;
+        if (!row.some(function (x) { return String(x).trim(); })) continue;
+        var rawId = txt(row, 'id'); if (/^\(?예시\)?$/.test(rawId.replace(/\s/g, ''))) continue;
+        var id = normId(rawId);
+        var date = function (f, label) { var d = xlDate(cell(row, f)); if (d.bad) W(sh.name, rn, label + ' 날짜를 인식하지 못해 비웠어요(' + String(cell(row, f)).trim() + ')'); return d.v || ''; };
+        var num = function (f, label, lo, hi) { var raw = cell(row, f); if (raw === '' ) return null; var n = normNum(raw, lo, hi); if (n == null) W(sh.name, rn, label + ' 값을 인식하지 못해 비웠어요(' + String(raw).trim() + ')'); return n; };
+        if (kind === 'weights') {
+          if (!id) { E(sh.name, rn, '관리번호가 비어 있어요'); continue; }
+          var wd = xlDate(cell(row, 'date')); if (!wd.v) { E(sh.name, rn, '날짜를 인식하지 못했어요'); continue; }
+          var g = normNum(cell(row, 'g'), 0.01, 300); if (g == null) { E(sh.name, rn, '체중(g)을 인식하지 못했어요'); continue; }
+          var stg = txt(row, 'stage') ? normStage(txt(row, 'stage')) : ''; if (txt(row, 'stage') && !stg) W(sh.name, rn, '령을 인식하지 못해 자동으로 정해요');
+          plan.weights.push({ id: id, date: wd.v, stage: stg, g: g, memo: txt(row, 'memo'), sheet: sh.name, row: rn });
+          continue;
+        }
+        if (id) {
+          if (fileIds[id]) { E(sh.name, rn, id + ' 이(가) 파일에 두 번 나와서 건너뛰었어요'); continue; }
+          if (byId(S.parents, id) || byId(S.larvae, id)) { E(sh.name, rn, id + ' 은(는) 이미 있는 관리번호라 건너뛰었어요'); continue; }
+          fileIds[id] = kind;
+        }
+        var sexRaw = txt(row, 'sex'), sx = normSex(sexRaw); if (sexRaw && !sx) W(sh.name, rn, '성별을 인식하지 못해 비웠어요(' + sexRaw + ')');
+        var genRaw = txt(row, 'gen'), gn = genRaw === '' ? null : parseInt(String(genRaw).replace(/[^0-9]/g, ''), 10);
+        if (genRaw !== '' && (gn == null || isNaN(gn) || gn > 30)) { W(sh.name, rn, '세대 값을 인식하지 못해 비웠어요(' + genRaw + ')'); gn = null; }
+        var common = { species: normSpecies(txt(row, 'species')), purchaseDate: date('purchaseDate', '구입일'), source: txt(row, 'source'), line: txt(row, 'line'), notes: txt(row, 'notes'), mandL: num('mandL', '악폭 좌', 0.1, 60), mandR: num('mandR', '악폭 우', 0.1, 60) };
+        if (gn != null) common.gen = gn;
+        if (kind === 'parents') {
+          if (!common.species) W(sh.name, rn, (id || rn + '행') + ': 종이 비어 있어요');
+          if (!sx) W(sh.name, rn, (id || rn + '행') + ': 성별이 비어 있어요');
+          var rec = Object.assign({ id: id, sex: sx, size: num('size', '크기', 5, 150), eclosionDate: date('eclosionDate', '우화일'), sireId: normId(txt(row, 'sireId')), damId: normId(txt(row, 'damId')) }, common);
+          plan.parents.push({ rec: rec, sheet: sh.name, row: rn });
+        } else {
+          var cnt = 1, cr = txt(row, 'count');
+          if (cr !== '') { cnt = parseInt(cr, 10); if (!(cnt >= 1)) { W(sh.name, rn, '마릿수를 인식하지 못해 1마리로 했어요(' + cr + ')'); cnt = 1; } if (cnt > 100) { W(sh.name, rn, '마릿수는 100마리까지라 100으로 줄였어요'); cnt = 100; } }
+          if (id && cnt > 1) { W(sh.name, rn, id + ': 관리번호가 있으면 마릿수는 무시하고 1마리만 만들어요'); cnt = 1; }
+          var lrec = Object.assign({ id: id, sex: sx === 'M' ? '♂' : sx === 'F' ? '♀' : '', motherId: normId(txt(row, 'motherId')), fatherId: normId(txt(row, 'fatherId')), hatchDate: date('hatchDate', '부화일'), pupaDate: date('pupaDate', '용화일'), eclosionDate: date('eclosionDate', '우화일'), adultSize: num('adultSize', '우화 후 크기', 5, 150) }, common);
+          plan.larvae.push({ rec: lrec, n: cnt, sheet: sh.name, row: rn });
+        }
+      }
+      if (sh.rows.length - hi > XL_MAX_ROWS + 1) W(sh.name, XL_MAX_ROWS + 2, XL_MAX_ROWS + '줄까지만 읽었어요. 나머지는 파일을 나눠서 불러오세요');
+    });
+  });
+  // 참조 확인
+  var knownP = function (i) { return !i || !!byId(S.parents, i) || plan.parents.some(function (p) { return p.rec.id === i; }); };
+  plan.parents.forEach(function (p) { ['sireId', 'damId'].forEach(function (f) { if (p.rec[f] && !knownP(p.rec[f])) W(p.sheet, p.row, (p.rec.id || p.row + '행') + ': ' + (f === 'sireId' ? '아비' : '어미') + ' ' + p.rec[f] + ' 은(는) 아직 없는 번호예요(그대로 적어 둬요)'); }); });
+  plan.larvae.forEach(function (p) { ['motherId', 'fatherId'].forEach(function (f) { if (p.rec[f] && !knownP(p.rec[f])) W(p.sheet, p.row, (p.rec.id || p.row + '행') + ': ' + (f === 'motherId' ? '어미' : '아비') + ' ' + p.rec[f] + ' 은(는) 아직 없는 번호예요(그대로 적어 둬요)'); }); });
+  var knownL = function (i) { return !!byId(S.larvae, i) || plan.larvae.some(function (p) { return p.rec.id === i; }); };
+  plan.weights = plan.weights.filter(function (w) { if (knownL(w.id)) return true; plan.issues.push({ lv: 'err', sheet: w.sheet, row: w.row, msg: w.id + ' 유충을 찾지 못해 체중을 건너뛰었어요' }); plan.skipped++; return false; });
+  plan.nParents = plan.parents.length; plan.nLarvae = plan.larvae.reduce(function (a, p) { return a + p.n; }, 0); plan.nWeights = plan.weights.length;
+  return plan;
+}
+async function xlChange(ev) {
+  var inp = ev.target, file = inp.files && inp.files[0]; inp.value = '';
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { toast('파일이 너무 커요(20MB 이하만 불러올 수 있어요).'); return; }
+  try {
+    var sheets = await xlRead(await file.arrayBuffer()), plan = xlPlan(sheets);
+    if (!plan.sheets) { toast('“종충”, “유충”, “체중기록” 시트를 찾지 못했어요. 입력 양식을 사용해 주세요.'); return; }
+    S.xl = plan; openDlg({ type: 'xlprev' });
+  } catch (e) { toast(e && e.message ? e.message : '엑셀 파일을 읽지 못했어요.'); }
+}
+function xlPick() {
+  var ri = document.getElementById('xlIn');
+  if (!ri) { ri = document.createElement('input'); ri.type = 'file'; ri.id = 'xlIn'; ri.hidden = true; ri.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; document.body.appendChild(ri); ri.addEventListener('change', xlChange); }
+  ri.value = ''; ri.click();
+}
+function xlPrevHTML() {
+  var p = S.xl; if (!p) return '';
+  var total = p.nParents + p.nLarvae + p.nWeights;
+  var errs = p.issues.filter(function (x) { return x.lv === 'err'; }), warns = p.issues.filter(function (x) { return x.lv === 'warn'; });
+  var li = function (x) { return '<li><span class="mono">' + esc(x.sheet) + ' ' + x.row + '행</span> ' + esc(x.msg) + '</li>'; };
+  var more = function (a, n) { return a.length > n ? '<li class="muted">… 외 ' + (a.length - n) + '건</li>' : ''; };
+  return '<form data-form="none"><h2>엑셀에서 불러오기</h2>' +
+    '<div class="box" style="padding:12px;margin:8px 0"><p style="margin:0 0 4px"><b>추가될 기록</b></p><p style="margin:0">종충 <b>' + p.nParents + '</b> · 유충 <b>' + p.nLarvae + '</b> · 체중기록 <b>' + p.nWeights + '</b></p></div>' +
+    (p.skipped ? '<p class="hint" style="margin:6px 0">건너뛴 줄 ' + p.skipped + '개 (이미 있는 번호, 필수 값 없음 등)</p>' : '') +
+    (errs.length ? '<details><summary>건너뛴 줄 ' + errs.length + '건 보기</summary><ul class="xlli" style="margin:6px 0;padding-left:18px;font-size:13px;max-height:28vh;overflow:auto">' + errs.slice(0, 40).map(li).join('') + more(errs, 40) + '</ul></details>' : '') +
+    (warns.length ? '<details><summary>확인 필요 ' + warns.length + '건 보기</summary><ul class="xlli" style="margin:6px 0;padding-left:18px;font-size:13px;max-height:28vh;overflow:auto">' + warns.slice(0, 40).map(li).join('') + more(warns, 40) + '</ul></details>' : '') +
+    '<p class="hint">기존 기록은 바꾸지 않고 새 기록만 추가해요. 추가한 뒤 문제가 있으면 개체별로 삭제할 수 있어요. 불안하면 먼저 백업 파일을 저장해 두세요.</p>' +
+    '<div class="acts"><button type="button" class="btn" data-act="close">취소</button><button type="button" class="btn pri" data-act="xlcommit"' + (total ? '' : ' disabled') + '>' + (total ? total + '건 추가하기' : '추가할 기록 없음') + '</button></div></form>';
+}
+function xlCommit() {
+  var p = S.xl; if (!p) return; S.xl = null;
+  var nP = 0, nL = 0, nW = 0, first = '';
+  var byExplicit = function (a, b) { return (b.rec.id ? 1 : 0) - (a.rec.id ? 1 : 0); };
+  p.parents.slice().sort(byExplicit).forEach(function (x) {
+    var id = x.rec.id || nextParentId();
+    addDoc('parents', Object.assign({ pairings: [], spawns: [], jellies: [], status: 'rearing', photos: [], createdAt: Date.now() }, x.rec, { id: id, size: x.rec.size, mandL: x.rec.mandL, mandR: x.rec.mandR }));
+    nP++; first = first || id;
+  });
+  p.larvae.slice().sort(byExplicit).forEach(function (x) {
+    var mom = x.rec.motherId, sp = x.rec.species || ((byId(S.parents, mom) || byId(S.parents, x.rec.fatherId) || {}).species || '');
+    var ids = x.rec.id ? [x.rec.id] : genLarvaIds(mom, x.n);
+    ids.forEach(function (id) {
+      addDoc('larvae', Object.assign({ weights: [], mats: [], status: 'rearing', photos: [], createdAt: Date.now() }, x.rec, { id: id, species: sp }));
+      nL++; first = first || id;
+    });
+  });
+  p.weights.forEach(function (w) {
+    var l = byId(S.larvae, w.id); if (!l) return;
+    var o = JSON.parse(JSON.stringify(l)); upsertW(o, w.date, w.stage, w.g, w.memo);
+    var i = S.larvae.findIndex(function (z) { return z.id === w.id; }); S.larvae[i] = o; persist('larvae', o); nW++;
+  });
+  closeDlg(); render();
+  toast('종충 ' + nP + ' · 유충 ' + nL + ' · 체중 ' + nW + '건을 추가했어요');
 }
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
