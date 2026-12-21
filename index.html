@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.51', APP_DATE = '2026-12-14';
+const APP_VERSION = 'v1.53', APP_DATE = '2026-12-21';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -588,7 +588,7 @@ const BK_APP = 'rearing-ledger';
 async function backupData() {
   if (!S.parents.length && !S.larvae.length && !S.supplies.length && !S.tips.length) { toast('백업할 기록이 아직 없어요.'); return; }
   const refs = [];
-  S.parents.concat(S.larvae, S.tips).forEach((r) => (r.photos || []).forEach((p) => refs.push(p.id)));
+  S.parents.concat(S.larvae, S.tips).forEach((r) => { (r.photos || []).forEach((p) => refs.push(p.id)); ((r.bk && r.bk.sibs) || []).forEach((s) => { if (s.photo) refs.push(s.photo.id); }); });
   const photos = {};
   for (const id of refs) { const d = await phGet(id); if (d) photos[id] = d; }
   const obj = { app: BK_APP, version: 6, appVersion: APP_VERSION, exportedAt: new Date().toISOString(), parents: S.parents, larvae: S.larvae, supplies: S.supplies, tips: S.tips, speciesPref: S.speciesPref || { custom: [], hidden: [] }, photos: photos };
@@ -827,7 +827,7 @@ function lbResultHTML(R, i, multi) {
   h += lbRowsHTML(R, i);
   if (kind === 'larvae') {
     if (R.weight) h += '<div class="lbrow"><label class="lbck"><input type="checkbox" data-lb="wk" data-i="' + i + '"' + (R.wkOn === false ? '' : ' checked') + '><span>체중 기록 추가</span></label><span>' + esc(R.weight.stage || '') + ' ' + fmtG(R.weight.g) + 'g · ' + esc(R.weight.date) + '</span></div>';
-    if (R.matDate) h += '<div class="lbrow"><label class="lbck"><input type="checkbox" data-lb="mk" data-i="' + i + '"' + (R.mkOn === false ? '' : ' checked') + '><span>톱밥 교체 기록 추가</span></label><span>' + esc(R.matDate) + '</span></div>';
+    if (R.matDate) h += '<div class="lbrow"><label class="lbck"><input type="checkbox" data-lb="mk" data-i="' + i + '"' + (R.mkOn === false ? '' : ' checked') + '><span>톱밥 투입 기록 추가</span></label><span>' + esc(R.matDate) + '</span></div>';
   }
   if (R.raw) h += '<details class="lbraw"><summary>읽은 글자 보기</summary><p>' + esc(R.raw) + '</p></details>';
   return h + '</div>';
@@ -1213,7 +1213,8 @@ function blCalc(n) {
   let gen = genNum(n.gen), genAuto = false;
   if (gen == null) {
     const ks = [s && s.gen, d && d.gen].filter((x) => x != null);
-    if (ks.length) { gen = Math.max.apply(null, ks) + 1; genAuto = true; }
+    if (mate === 'out') { gen = 1; genAuto = true; }  // 아웃라인(다른 혈통 교배)은 최초 부모가 달라 누대가 F1로 초기화
+    else if (ks.length) { gen = Math.max.apply(null, ks) + 1; genAuto = true; }
   }
   if (n.wild) { gen = 0; genAuto = false; }
   return { line: line, gen: gen, mate: mate, lineAuto: lineAuto, genAuto: genAuto, sire: s, dam: d, wild: !!n.wild };
@@ -1689,7 +1690,7 @@ function larvaRow(l) {
   const r2 = [l.motherId ? '어미 ' + esc(l.motherId) : '', isWild(l) ? esc('채집 ' + (l.catchPlace || '')) : '', age].filter(Boolean).join(' · ');
   const di = dueInfo(l);
   let r3 = '';
-  if (di) r3 = '<div class="r3"><span>' + (di.date ? '병 교체 ' + fmtD(di.date) + ' · ' + elap(di.days, '일 경과') : '교체 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
+  if (di) r3 = '<div class="r3"><span>' + (di.date ? '병 투입 ' + fmtD(di.date) + ' · ' + elap(di.days, '일 경과') : '투입 기록 없음') + '</span>' + (di.due ? '<span class="due">교체 시기</span>' : '') + '</div>';
   const dl = last && prev ? (last.g - prev.g >= 0 ? '+' : '−') + fmtG(Math.abs(last.g - prev.g)) : '';
   return '<a class="row" href="#larva-' + enc(l.id) + '"><div class="r1">' + thumbHTML(l) + mainStar(l) + '<span class="tag">' + esc(l.id) + '</span>' + stgHTML(st) + stBadge(l) + exHTML(l) + blChip(blOf(l), true) + '</div>' +
     '<div class="rw">' + (last ? '<b class="num">' + fmtG(last.g) + '</b><span class="unit">g</span>' : '<span class="muted">–</span>') + gkHTML(l) + '</div>' +
@@ -1795,12 +1796,12 @@ function viewLarva0(id) {
   const mRows = mats.map((m) => {
     const nm = [supName(m.matId, m.mat), supName(m.myceliumId, m.mycelium)].filter(Boolean).join(' + ');
     return '<li><span class="d">' + fmtD(m.date) + '</span><span class="info"><b>' + esc(nm || '톱밥 정보 없음') + '</b>' + (m.memo ? '<br><span class="muted">' + esc(m.memo) + '</span>' : '') + '</span>' +
-      '<button type="button" class="x" aria-label="교체 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
+      '<button type="button" class="x" aria-label="병 투입 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
   }).join('');
-  const matHead = di ? (di.date ? '마지막 교체 ' + elap(di.days, '일 전') : '교체 기록 없음') + (di.due ? ' · 교체 시기' : '') : '';
+  const matHead = di ? (di.date ? '마지막 투입 ' + elap(di.days, '일 전') : '투입 기록 없음') + (di.due ? ' · 교체 시기' : '') : '';
   return '<a class="back" href="#larvae">← 유충 목록</a><div class="dhead"><span class="tag lg">' + esc(l.id) + '</span>' + stgHTML(larvaStage(l)) + stBadge(l) + brHTML(l) + exHTML(l) + '</div>' + brLine(l) +
-    '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) + lb412Btn('larvae', l) +
-    '<div class="act2" style="margin-top:10px"><button type="button" class="btn pri" data-act="dlg" data-type="weight" data-id="' + esc(did) + '">＋ 체중</button><button type="button" class="btn" data-act="dlg" data-type="mat" data-id="' + esc(did) + '">＋ 병 교체</button></div>' +
+    '<p class="dsub">' + (sub.join(' · ') || '&nbsp;') + '</p>' + blHead(l) + photosHTML('larvae', l) + lb412Btn('larvae', l) + bkBtn('larvae', l) +
+    '<div class="act2" style="margin-top:10px"><button type="button" class="btn pri" data-act="dlg" data-type="weight" data-id="' + esc(did) + '">＋ 체중</button><button type="button" class="btn" data-act="dlg" data-type="mat" data-id="' + esc(did) + '">＋ 병 투입</button></div>' +
     tpHTML(l) + szHTML(l) + '<section class="sec"><h2>분양 상태</h2>' + statusBlock('larvae', l) + '</section>' +
     '<section class="sec"><h2>일정</h2><div class="fields">' + dateFld('larvae', did, '부화일', 'hatchDate', l.hatchDate) + dateFld('larvae', did, '용화일', 'pupaDate', l.pupaDate) + dateFld('larvae', did, '우화일', 'eclosionDate', l.eclosionDate) + '</div></section>' +
     prevSec(l, 'larvae') + '<section class="sec"><h2>체중 <span class="mono">' + ws.length + '회</span></h2>' + weightChart(l) + (ws.length ? '<ul class="log w box">' + wRows + '</ul>' : '<p class="hint">아직 측정 기록이 없어요. ‘＋ 체중’으로 첫 기록을 남겨 보세요.</p>') + '</section>' +
@@ -1841,7 +1842,7 @@ function viewParent0(id) {
   sub.push('후손 ' + (kids.length + kidParents(p).length) + '마리');
   if (p.origin) sub.push('받은 곳 ' + esc(p.origin.nick || '친구') + ' (' + esc(p.origin.id) + ')');
   return '<a class="back" href="#parents">← 종충 목록</a><div class="dhead"><span class="tag lg">' + esc(p.id) + '</span><b style="font-size:20px">' + (SEX[p.sex] || '') + '</b>' + stBadge(p) + brHTML(p) + exHTML(p) + '</div>' + brLine(p) +
-    '<p class="dsub">' + sub.map((x, i) => (i === 0 ? esc(x) : x)).join(' · ') + '</p>' + blHead(p) + photosHTML('parents', p) + lb412Btn('parents', p) +
+    '<p class="dsub">' + sub.map((x, i) => (i === 0 ? esc(x) : x)).join(' · ') + '</p>' + blHead(p) + photosHTML('parents', p) + lb412Btn('parents', p) + bkBtn('parents', p) +
     '<section class="sec"><h2>분양 상태</h2>' + statusBlock('parents', p) + '</section>' +
     '<section class="sec"><h2>기본 정보</h2><div class="fields">' + fld('종', inp('parents', did, 'species', 'text', p.species, ' list="sp-list" autocomplete="off"')) +
     selFld('parents', did, '성별', 'sex', [['', '미확인'], ['M', '♂ 수컷'], ['F', '♀ 암컷']], p.sex) + fld('크기 (mm)', inp('parents', did, 'size', 'number', p.size, ' inputmode="decimal" step="0.1" min="0"')) + mandFields('parents', p) +
@@ -1932,6 +1933,7 @@ function dlgHTML(d) {
   const acts = (label) => '<div class="acts"><button type="button" class="btn" data-act="close">취소</button><button type="submit" class="btn pri">' + label + '</button></div>';
   if (t === 'qr') return qrDlgHTML(d);
   if (t === 'lb412') return lb412DlgHTML(d);
+  if (t === 'bunyang') return bkDlgHTML(d);
   const memo = '<label><span>메모 (선택)</span><input id="f-memo" name="memo" type="text" autocomplete="off"></label>';
   const err = '<p class="err" id="f-err"></p>';
   if (t === 'weight') {
@@ -1940,7 +1942,7 @@ function dlgHTML(d) {
     return '<form data-form="weight" data-id="' + esc(l.id) + '"><h2>체중 기록 ' + tagOf(l.id) + '</h2><div class="two"><label><span>날짜</span><input id="f-date" name="date" type="date" value="' + todayStr() + '" required></label>' +
       '<label><span>령</span><select id="f-stage" name="stage">' + optsHTML(STAGES.map((s) => [s, s]), lw ? lw.stage : '1령') + '</select></label></div>' +
       '<label><span>체중 (g)</span><input id="f-g" name="g" type="number" inputmode="decimal" step="0.1" min="0" required data-first></label>' +
-      '<label class="chk"><input type="checkbox" name="mat" value="1"> 병 교체도 함께 기록 (같은 날짜·령, 직전 병 정보 그대로)</label>' + memo + err + acts('저장') + '</form>';
+      '<label class="chk"><input type="checkbox" name="mat" value="1"> 병 투입도 함께 기록 (같은 날짜·령, 직전 병 정보 그대로)</label>' + memo + err + acts('저장') + '</form>';
   }
   if (t === 'mat') return matDlg(d, memo, err, acts, tagOf);
   if (t === 'jelly') {
@@ -2168,7 +2170,7 @@ function buildSheets() {
   const out = [];
   out.push({ name: '종충', rows: [['관리번호', '성별', '종', '크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '구입일', '입수 출처', '우화일', '아비', '어미', '상태', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일', '채집(WF0)', '채집지', '채집일', '위도', '경도']]
     .concat(P.map((p) => [p.id, sx(p.sex), p.species || '', num(p.size), num(parseFloat(p.mandL)), num(parseFloat(p.mandR)), ratioCell(p), p.purchaseDate || '', p.source || '', p.eclosionDate || '', p.sireId || '', p.damId || '', STATUS[statusOf(p)], p.givenDate || '', p.givenTo || '', p.listNote || '', org(p), p.notes || '', blOf(p).line, blOf(p).gen == null ? '' : 'F' + blOf(p).gen, MATE[blOf(p).mate] || '', p.deadDate || '', p.wild ? 'WF0' : '', p.catchPlace || '', p.catchDate || '', p.catchLat == null ? '' : p.catchLat, p.catchLng == null ? '' : p.catchLng])) });
-  out.push({ name: '유충', rows: [['관리번호', '상태', '현재 령', '종', '성별', '어미', '아비', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '최근 체중(g)', '최근 측정일', '마지막 톱밥 교체일', '입수 출처', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일', '채집(WF0)', '채집지', '채집일', '위도', '경도']]
+  out.push({ name: '유충', rows: [['관리번호', '상태', '현재 령', '종', '성별', '어미', '아비', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '악폭 좌(mm)', '악폭 우(mm)', '악폭 비율(%)', '최근 체중(g)', '최근 측정일', '마지막 병 투입일', '입수 출처', '분양일', '분양처', '분양 안내', '받은 곳', '메모', '혈통', '세대', '교배 유형', '폐사일', '채집(WF0)', '채집지', '채집일', '위도', '경도']]
     .concat(Lr.map((l) => { const w = lastW(l), m = lastBy(l.mats); return [l.id, STATUS[statusOf(l)], larvaStage(l), l.species || '', sx(l.sex), l.motherId || '', l.fatherId || '', l.hatchDate || '', l.pupaDate || '', l.eclosionDate || '', num(l.adultSize), num(parseFloat(l.mandL)), num(parseFloat(l.mandR)), ratioCell(l), w ? w.g : '', w ? w.date : '', m ? m.date : '', l.source || '', l.givenDate || '', l.givenTo || '', l.listNote || '', org(l), l.notes || '', blOf(l).line, blOf(l).gen == null ? '' : 'F' + blOf(l).gen, MATE[blOf(l).mate] || '', l.deadDate || '', l.wild ? 'WF0' : '', l.catchPlace || '', l.catchDate || '', l.catchLat == null ? '' : l.catchLat, l.catchLng == null ? '' : l.catchLng]; })) });
   const wrows = [['관리번호', '날짜', '령', '체중(g)', '부화 후 일수', '메모']];
   Lr.forEach((l) => sortedW(l).forEach((w) => wrows.push([l.id, w.date, w.stage, w.g, l.hatchDate ? dayNum(w.date) - dayNum(l.hatchDate) : '', w.memo || ''])));
@@ -2176,9 +2178,9 @@ function buildSheets() {
   const mwr = [['관리번호', '날짜', '령', '악폭(mm)', '부화 후 일수', '메모']];
   Lr.forEach((l) => sortedMw(l).forEach((m) => mwr.push([l.id, m.date, m.stage || '', m.mm, l.hatchDate ? dayNum(m.date) - dayNum(l.hatchDate) : '', m.memo || ''])));
   out.push({ name: '악폭기록', rows: mwr });
-  const mrows = [['관리번호', '병', '교체일', '령', '사육통 크기', '병 종류', '톱밥', '균사', '무게(g)', '측정 데이터', '메모']];
+  const mrows = [['관리번호', '병', '투입일', '령', '사육통 크기', '병 종류', '톱밥', '균사', '무게(g)', '측정 데이터', '메모']];
   Lr.forEach((l) => (l.mats || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((m, i) => { const g = matG(l, m); mrows.push([l.id, (i + 1) + '병', m.date, m.stage || '', m.size || '', kindL(matKind(m)) || '', supName(m.matId, m.mat), supName(m.myceliumId, m.mycelium), num(g), m.note || '', m.memo || '']); }));
-  out.push({ name: '병교체기록', rows: mrows });
+  out.push({ name: '병투입기록', rows: mrows });
   const prow = [['종충', '교배일', '상대', '메모']], srow = [['종충', '산란일', '알·유충 수', '메모', '상태', '해체일']], jrow = [['종충', '교체일', '젤리', '메모']];
   P.forEach((p) => {
     (p.pairings || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((x) => prow.push([p.id, x.date, x.partner, x.memo || '']));
@@ -2366,7 +2368,7 @@ function submitForm(form) {
       (o.weights = o.weights || []).push({ id: rid(), date: f.date, stage: f.stage, g: g, memo: memo });
       if (f.mat && !(o.mats || []).some((x) => x.date === f.date)) { const lm = lastBy(o.mats) || {}; (o.mats = o.mats || []).push({ id: rid(), date: f.date, stage: f.stage || '', size: lm.size || '', kind: lm.kind || '', matId: lm.matId || '', mat: lm.mat || '', myceliumId: lm.myceliumId || '', mycelium: lm.mycelium || '', note: '', memo: '' }); }
     });
-    closeDlg(); toast('체중 ' + fmtG(g) + 'g 기록됨' + (f.mat ? ' · 병 교체도 기록' : '') + (f.stage === '3령' ? szToast(form.dataset.id) : ''));
+    closeDlg(); toast('체중 ' + fmtG(g) + 'g 기록됨' + (f.mat ? ' · 병 투입도 기록' : '') + (f.stage === '3령' ? szToast(form.dataset.id) : ''));
   } else if (type === 'mat') {
     const sup = supOf(f.sup), myc = supOf(f.myc), gn = parseFloat(f.g), sub = form.dataset.sub;
     const kind = f.kind || (myc ? 'mycelium' : sup ? 'sawdust' : '');
@@ -2375,7 +2377,7 @@ function submitForm(form) {
     const use = stkMatUse(f, sup, myc, (f.size || '').trim());
     const rec = { date: f.date, stage: f.stage || '', size: (f.size || '').trim(), kind: kind, matId: sup ? sup.id : '', mat: sup ? sup.name : '', myceliumId: myc ? myc.id : '', mycelium: myc ? myc.name : '', note: (f.note || '').trim(), memo: memo, ded: use.ded, useG: use.useG, useM: use.useM };
     mutate('larvae', form.dataset.id, (o) => { o.mats = o.mats || []; const ex = sub ? o.mats.find((x) => x.id === sub) : null; if (ex) { Object.assign(ex, rec); delete ex.g; } else o.mats.push(Object.assign({ id: rid() }, rec)); if (!Number.isNaN(gn) && gn > 0) upsertW(o, f.date, rec.stage, gn); });
-    closeDlg(); toast((sub ? '병 교체 기록을 고쳤어요' : '병 교체 기록됨') + (use.msg.length ? ' · ' + use.msg.join(' · ') : ''));
+    closeDlg(); toast((sub ? '병 투입 기록을 고쳤어요' : '병 투입 기록됨') + (use.msg.length ? ' · ' + use.msg.join(' · ') : ''));
   } else if (type === 'jelly') {
     const sup = supOf(f.sup), use = stkJellyUse(f, sup);
     mutate('parents', form.dataset.id, (o) => { (o.jellies = o.jellies || []).push({ id: rid(), date: f.date, supplyId: sup ? sup.id : '', name: sup ? sup.name : '', memo: memo, ded: use.ded, useQ: use.useQ }); });
@@ -2505,6 +2507,15 @@ document.addEventListener('click', (e) => {
   else if (a === 'here') { if (!navigator.geolocation) toast('이 브라우저는 위치를 지원하지 않아요'); else navigator.geolocation.getCurrentPosition((p) => { mutate(t.dataset.k, t.dataset.id, (o) => { o.catchLat = posRound(p.coords.latitude); o.catchLng = posRound(p.coords.longitude); }); toast('대략적인 위치를 저장했어요'); }, () => toast('위치를 가져오지 못했어요. 좌표를 직접 입력하거나 지도 주소를 붙여넣어 주세요'), { enableHighAccuracy: false, timeout: 10000 }); }
   else if (a === 'qr') openDlg({ type: 'qr', k: t.dataset.k, id: t.dataset.id });
   else if (a === 'lb412') lb412Open(t);
+  else if (a === 'bunyang') bkOpen(t);
+  else if (a === 'bkopt') bkToggle(t);
+  else if (a === 'bkedit') bkEditStart();
+  else if (a === 'bkcancel') bkCancel();
+  else if (a === 'bkok') bkOk();
+  else if (a === 'bkreset') bkReset();
+  else if (a === 'bkaddsib') bkAddSib();
+  else if (a === 'bkdelsib') bkDelSib(t);
+  else if (a === 'bksave') bkSave();
   else if (a === 'lbsize' || a === 'lbpreset') lbSizeApply(t);
   else if (a === 'lb412reset') lb412Reset();
   else if (a === 'lb412edit') lb412Edit();
@@ -2917,12 +2928,12 @@ function qrParent(role, n) {
   const p = [n.species || '', len, qrMand(n), bl].filter(Boolean);
   return tag + ': ' + (p.length ? p.join(' · ') : '정보 없음');
 }
-// 유충 병 기록: 1~3병의 투입일·무게·측정 데이터 (직접 적은 값 우선, 없으면 톱밥 교체 기록·같은 날 체중으로 채움)
+// 유충 병 기록: 1~3병의 투입일·무게·측정 데이터 (직접 적은 값 우선, 없으면 병 투입 기록·같은 날 체중으로 채움)
 function bottleSec(l) {
   const id = l.id, rows = [1, 2, 3].map((i) => '<div class="btrow"><div class="btl">' + i + '병</div>' + dateFld('larvae', id, '투입일', 'bt' + i + 'Date', l['bt' + i + 'Date']) +
     fld('무게 (g)', inp('larvae', id, 'bt' + i + 'G', 'number', l['bt' + i + 'G'], ' inputmode="decimal" step="0.1" min="0"')) +
     '<div class="fld nt"><span>측정 데이터</span>' + inp('larvae', id, 'bt' + i + 'Note', 'text', l['bt' + i + 'Note'], ' autocomplete="off" placeholder="예: 3령 초기, 5cm"') + '</div></div>').join('');
-  return '<section class="sec"><h2>병 기록 <span style="font-weight:500;letter-spacing:0">분양 라벨에 들어가요</span></h2><div class="box" style="padding:12px">' + rows + '<p class="hint" style="margin:0">첫 병·두 번째 병·세 번째 병의 투입일, 무게, 측정 데이터를 적어요. 비워 두면 톱밥 교체 기록과 같은 날의 체중을 자동으로 써요.</p></div></section>';
+  return '<section class="sec"><h2>병 기록 <span style="font-weight:500;letter-spacing:0">분양 라벨에 들어가요</span></h2><div class="box" style="padding:12px">' + rows + '<p class="hint" style="margin:0">첫 병·두 번째 병·세 번째 병의 투입일, 무게, 측정 데이터를 적어요. 비워 두면 병 투입 기록과 같은 날의 체중을 자동으로 써요.</p></div></section>';
 }
 function qrLines(kind, r) {
   const par = kind === 'parents', b = blOf(r), L = ['[StagLog 분양 라벨]'];
@@ -2985,13 +2996,13 @@ function qrCopy() {
 }
 
 var FOLDKEY = 'staglog-fold';
-var FOLDT = ['병 교체 기록', '계통', '개체 정보', '기본 정보', '교배', '산란', '젤리', '후손 유충', '메모'];
+var FOLDT = ['병 투입 기록', '계통', '개체 정보', '기본 정보', '교배', '산란', '젤리', '후손 유충', '메모'];
 function foldGet() { try { return JSON.parse(localStorage.getItem(FOLDKEY) || '{}') || {}; } catch (e) { return {}; } }
-function foldIsShut(key, empty) { var f = foldGet(); return key in f ? !!f[key] : (key === '병 교체 기록' && empty); }
+function foldIsShut(key, empty) { var f = foldGet(); return key in f ? !!f[key] : (key === '병 투입 기록' && empty); }
 function foldify(html) {
-  return html.replace(/<section class="sec"><h2>(병 교체 기록|계통(?: \(누대\))?|개체 정보|기본 정보|교배|산란|젤리|후손 유충|메모)( ?[\s\S]*?)<\/h2>([\s\S]*?)<\/section>/g, function (m, t, rest, body) {
+  return html.replace(/<section class="sec"><h2>(병 투입 기록|계통(?: \(누대\))?|개체 정보|기본 정보|교배|산란|젤리|후손 유충|메모)( ?[\s\S]*?)<\/h2>([\s\S]*?)<\/section>/g, function (m, t, rest, body) {
     var key = t.replace(/ \(누대\)/, '');
-    var empty = key === '병 교체 기록' && !/class="log m box"/.test(body);
+    var empty = key === '병 투입 기록' && !/class="log m box"/.test(body);
     var shut = foldIsShut(key, empty);
     return '<section class="sec fold' + (shut ? ' shut' : '') + '"><h2><button type="button" class="fchev" data-fold="1" data-key="' + key + '" aria-expanded="' + (!shut) + '"><span class="chev">▾</span>' + t + '</button>' + rest + '</h2><div class="fbody">' + body + '</div></section>';
   });
@@ -3011,6 +3022,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.53', '2026-12-21', '분양서 만들기·누대 기준', ['상세 화면의 ‘분양서 만들기’로 사진·개체 정보·혈통도(조부모까지)·성장 일정·병 투입 기록·동배 실적·분양 정보를 한 장의 이미지로 만들어요.', '내용은 기록으로 자동 채워지고, 항목마다 수정·숨기기가 돼요. 동배는 같은 어미 기준이며 사진과 메모를 직접 추가할 수 있어요.', '누대(F) 기준 변경: 다른 혈통끼리 교배(아웃라인)한 개체는 최초 부모가 달라 F1부터 다시 세요.']],
+  ['v1.52', '2026-12-21', '병 투입일 용어 통일', ['병 기록의 날짜를 ‘교체일’ 대신 ‘n병 투입일’로 바꿨어요(1병 투입일, 2병 투입일…). 병 기록·버튼·알림·엑셀 머리글·분양 전 기록 모두 같은 말로 맞췄어요.', '엑셀 내보내기의 ‘병교체기록’ 시트는 ‘병투입기록’으로, ‘교체일’ 열은 ‘투입일’로 바뀌었어요. 젤리 교체는 그대로예요.']],
   ['v1.51', '2026-12-20', '분양 전 기록·조상 상세', ['분양받은 유충·종충에 ‘분양 전 기록’을 넣을 수 있어요: 이전 사육자, 원 관리번호, 부화·용화·우화일, 1~5병의 교체일·령·체중·사육통·병 종류.', '유충은 기존 체중·병 교체 기록에 ‘분양 전’으로 합쳐져 그래프, 교체 시기, 예상 체장에 그대로 쓰여요.', '혈통 입력의 조상 칸에 우화일, 3령 최대 체중, 사육자, 메모를 적을 수 있고 계통 화면의 ‘조상 상세’에 보여요.', '엑셀 내보내기에 ‘분양전기록’ 시트가 추가됐어요.']],
   ['v1.50', '2026-12-19', '글자 겹침 수정', ['분양 개체 모음에서 교배·산란 또는 병 교체 정보가 있는 개체의 마지막 줄 글자가 겹쳐 깨지던 문제를 고쳤어요.', '혈통 이름처럼 아주 긴 문구가 있어도 화면 폭을 넘지 않고 줄바꿈되게 했어요.']],
   ['v1.49', '2026-12-19', '사용 팁 버튼', ['상단 “💡 팁” 버튼을 누르면 시작, 유충 기록, 교배, 홈·할 일, 자재·라벨, 백업 요령을 짧게 볼 수 있어요.']],
@@ -3071,10 +3084,11 @@ function histHTML() {
 }
 var TIPS = [
   ['처음 시작', ['아래 ＋ 버튼이나 홈의 “종충 추가 / 유충 추가”로 개체를 등록해요. 관리번호는 비워 두면 자동으로 붙어요.', '많은 개체는 ⋯ 메뉴 → 백업·복원·엑셀 → “엑셀 입력 양식”으로 한꺼번에 올릴 수 있어요.', '폰 브라우저 메뉴의 “홈 화면에 추가”를 하면 앱처럼 열려요.']],
-  ['유충 기록', ['유충 상세에서 체중을 기록해요. 체중과 병 교체를 같이 기록할 수 있고, 병은 최대 5병까지 적어요.', '병 교체 때 령(1·2·3령), 사육통 크기, 균사/톱밥을 골라요.', '왕사슴벌레·넓적사슴벌레는 체중을 넣으면 예상 성충 체장이 나와요(3령 후기 최대 체중 기준).', '“추천 사육 온도”는 병 교체 횟수와 경과일로 정해져요.']],
+  ['유충 기록', ['유충 상세에서 체중을 기록해요. 체중과 병 투입을 같이 기록할 수 있고, 병은 최대 5병까지 적어요.', '병 투입을 기록할 때 령(1·2·3령), 사육통 크기, 균사/톱밥을 골라요.', '왕사슴벌레·넓적사슴벌레는 체중을 넣으면 예상 성충 체장이 나와요(3령 후기 최대 체중 기준).', '“추천 사육 온도”는 병 투입 횟수와 경과일로 정해져요.']],
   ['종충·교배', ['수컷은 우화 후 3개월, 암컷은 6개월이 지나면 “교배 가능”이 표시돼요.', '교배 → 산란 세팅 → 세팅 해체 후 산란 결과를 기록해요. 해체 전에는 산란으로 세지 않아요.', '부모를 연결하면 혈통(F 세대)이 자동으로 계산돼요.']],
-  ['홈 · 할 일', ['홈에서 성장 단계, 종별 현황, 산란 세팅 진행을 한눈에 봐요.', '병 교체는 마지막 교체 후 3개월, 젤리 교체는 교체 후 1주일이 지나면 할 일에 떠요.', '분양한 개체는 목록 맨 아래 “분양 개체”에 접혀서 모여 있어요.']],
-  ['자재 · 라벨', ['자재에 재고 수량을 적어 두면 병 교체·젤리 교체를 기록할 때 자동으로 줄어요.', '개체 상세의 “라벨 만들기”에서 크기(mm)를 직접 정하고, “수정”으로 내용을 고친 뒤 이미지로 저장해요.', '라벨 사진으로 입력하려면 ⋯ 메뉴의 “API 키 발급 방법”을 따라 키를 넣어요.']],
+  ['분양서 · 누대 개념', ['상세 화면 ‘분양서 만들기’에서 사진·혈통도·병 기록·동배 실적이 담긴 분양서 이미지를 만들어요. 항목은 ✎ 수정에서 고치고, 칩으로 숨길 수 있어요.', '동배는 같은 어미에게서 나온 개체예요. 같은 인라인 계통이라도 어미가 다르면 동배가 아니에요.', '누대(F)는 같은 최초 부모의 인라인 교배로만 올라가요. 다른 혈통과 교배(아웃라인)하면 F1부터 다시 세요.']],
+  ['홈 · 할 일', ['홈에서 성장 단계, 종별 현황, 산란 세팅 진행을 한눈에 봐요.', '병 교체 시기는 마지막 병 투입 후 3개월, 젤리 교체는 교체 후 1주일이 지나면 할 일에 떠요.', '분양한 개체는 목록 맨 아래 “분양 개체”에 접혀서 모여 있어요.']],
+  ['자재 · 라벨', ['자재에 재고 수량을 적어 두면 병 투입·젤리 교체를 기록할 때 자동으로 줄어요.', '개체 상세의 “라벨 만들기”에서 크기(mm)를 직접 정하고, “수정”으로 내용을 고친 뒤 이미지로 저장해요.', '라벨 사진으로 입력하려면 ⋯ 메뉴의 “API 키 발급 방법”을 따라 키를 넣어요.']],
   ['내 기록 지키기', ['기록은 이 폰의 브라우저에만 저장돼요. 정기적으로 “백업 파일 저장”을 눌러 두세요.', '폰을 바꾸거나 브라우저 데이터를 지우기 전에는 꼭 백업하고, 새 폰에서 “백업 파일에서 복원”을 해요.', 'Claude 안의 앱과 GitHub 주소의 앱은 저장소가 따로라서 기록이 자동으로 합쳐지지 않아요.']]
 ];
 function tipsHTML() {
@@ -3223,8 +3237,8 @@ function todoHome(due, weigh) {
       .map(function (e) { return { href: '#' + e[1] + '-' + enc2(e[0].id), id: e[0].id, note: e[0].sex === 'M' ? '♂' : '♀' }; })
   };
   var h = '<section class="sec"><h2>지금 할 일</h2>';
-  if (!items.due.length && !items.jel.length && !items.wt.length && !items.br.length) return h + '<p class="hint">급한 일이 없어요. 교체와 체중 측정이 모두 최근에 이뤄졌어요.</p></section>';
-  if (items.due.length) h += hact('병 교체 시기', '마지막 병 교체 후 3개월 경과', items.due);
+  if (!items.due.length && !items.jel.length && !items.wt.length && !items.br.length) return h + '<p class="hint">급한 일이 없어요. 병 투입과 체중 측정이 모두 최근에 이뤄졌어요.</p></section>';
+  if (items.due.length) h += hact('병 교체 시기', '마지막 병 투입 후 3개월 경과', items.due);
   if (items.jel.length) h += hact('젤리 교체', '마지막 교체 후 7일 경과', items.jel);
   if (items.wt.length) h += hact('체중 측정 필요', '마지막 측정 후 90일 이상 · 기록 없음 포함', items.wt);
   if (items.br.length) h += hact('교배 가능 개체', '우화 후 수컷 3개월 · 암컷 6개월 경과', items.br, 'g');
@@ -3299,13 +3313,13 @@ function matSec(l, head) {
   var rows = mats.map(function (m) {
     var nm = [supName(m.matId, m.mat), supName(m.myceliumId, m.mycelium)].filter(Boolean).join(' + ');
     var tags = [m.stage, m.size, kindL(matKind(m)) ? kindL(matKind(m)) + '병' : ''].filter(Boolean), g = matG(l, m);
-    return '<li><span class="d">' + fmtD(m.date) + '</span><span class="info"><button type="button" class="lnk" data-act="dlg" data-type="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '"><b>' + esc(tags.join(' · ') || nm || '병 교체') + '</b></button>' +
+    return '<li><span class="d">' + fmtD(m.date) + '</span><span class="info"><button type="button" class="lnk" data-act="dlg" data-type="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '"><b>' + esc(tags.join(' · ') || nm || '병 투입') + '</b></button>' +
       (tags.length && nm ? ' <span class="muted">' + esc(nm) + '</span>' : '') + (g != null ? ' <span class="mono">' + fmtG(g) + 'g</span>' : '') +
       (m.note ? '<br><span class="muted">측정 ' + esc(m.note) + '</span>' : '') + (m.memo ? '<br><span class="muted">' + esc(m.memo) + '</span>' : '') + '</span>' +
-      '<button type="button" class="x" aria-label="교체 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
+      '<button type="button" class="x" aria-label="병 투입 기록 삭제" data-act="dlg" data-type="confirm" data-what="mat" data-id="' + esc(did) + '" data-sub="' + esc(m.id) + '">×</button></li>';
   }).join('');
-  return '<section class="sec"><h2>병 교체 기록 <span style="font-weight:500;letter-spacing:0">' + esc(head) + '</span></h2>' +
-    (mats.length ? '<ul class="log m box">' + rows + '</ul><p class="hint" style="margin:6px 0 0">기록을 누르면 고칠 수 있어요. 최근 5개는 분양 라벨에 들어가요. 무게는 체중 기록과 함께 저장돼요.</p>' : '<p class="hint">교체 기록이 없어요. ‘＋ 병 교체’로 날짜·령·사육통 크기·균사/톱밥을 기록해 보세요.</p>') + '</section>';
+  return '<section class="sec"><h2>병 투입 기록 <span style="font-weight:500;letter-spacing:0">' + esc(head) + '</span></h2>' +
+    (mats.length ? '<ul class="log m box">' + rows + '</ul><p class="hint" style="margin:6px 0 0">기록을 누르면 고칠 수 있어요. 최근 5개는 분양 라벨에 들어가요. 무게는 체중 기록과 함께 저장돼요.</p>' : '<p class="hint">투입 기록이 없어요. ‘＋ 병 투입’로 날짜·령·사육통 크기·균사/톱밥을 기록해 보세요.</p>') + '</section>';
 }
 function matDlg(d, memo, err, acts, tagOf) {
   var l = byId(S.larvae, d.id); if (!l) return '';
@@ -3315,8 +3329,8 @@ function matDlg(d, memo, err, acts, tagOf) {
   var kind = last ? matKind(last) : '';
   var sizes = ['550cc', '800cc', '1400cc', '2300cc', '3000cc', '4000cc'];
   var v = function (x) { return esc(x == null ? '' : x); };
-  return '<form data-form="mat" data-id="' + esc(l.id) + '"' + (ed ? ' data-sub="' + esc(ed.id) + '"' : '') + '><h2>' + (ed ? '병 교체 수정 ' : '병 교체 ') + tagOf(l.id) + '</h2>' +
-    '<div class="two"><label><span>교체일</span><input id="f-date" name="date" type="date" value="' + (ed ? v(ed.date) : todayStr()) + '" required></label>' +
+  return '<form data-form="mat" data-id="' + esc(l.id) + '"' + (ed ? ' data-sub="' + esc(ed.id) + '"' : '') + '><h2>' + (ed ? '병 투입 수정 ' : '병 투입 ') + tagOf(l.id) + '</h2>' +
+    '<div class="two"><label><span>' + matNo(l, ed) + '병 투입일</span><input id="f-date" name="date" type="date" value="' + (ed ? v(ed.date) : todayStr()) + '" required></label>' +
     '<label><span>단계(령)</span><select id="f-stage" name="stage">' + optsHTML([['1령', '1령'], ['2령', '2령'], ['3령', '3령']], stg, '선택 안 함') + '</select></label></div>' +
     '<div class="two"><label><span>사육통 크기</span><input id="f-size" name="size" type="text" list="dl-size" autocomplete="off" placeholder="예: 800cc" value="' + v(last ? last.size : '') + '"></label>' +
     '<label><span>병 종류</span><select id="f-kind" name="kind">' + optsHTML([['mycelium', '균사'], ['sawdust', '톱밥']], kind, '선택 안 함') + '</select></label></div>' +
@@ -3570,7 +3584,7 @@ function tpPlan(l) {
   if (r.len) { var left = r.len - d; r.next = left > 0 ? '병 교체까지 약 ' + left + '일 (' + (b === 3 ? '3번병은 4개월' : '병당 3개월') + ' 기준)' : '병 교체 시기예요 (' + (b === 3 ? '다음은 막병' : '다음 ' + (b + 1) + '번병') + ')'; }
   else r.next = '';
   var warn = [];
-  if (bAge != null && b < bAge && !l.pupaDate) warn.push('부화 후 ' + Math.floor(age / 30) + '개월이라 보통 ' + (bAge === 4 ? '막병' : bAge + '번병') + ' 시기예요. 병 교체 기록을 확인해 주세요.');
+  if (bAge != null && b < bAge && !l.pupaDate) warn.push('부화 후 ' + Math.floor(age / 30) + '개월이라 보통 ' + (bAge === 4 ? '막병' : bAge + '번병') + ' 시기예요. 병 투입 기록을 확인해 주세요.');
   if ((stage === '3령') && b <= 1 && age != null && age > 100) warn.push('3령인데 1번병이에요. 병 교체가 늦은지 확인해 주세요.');
   r.warn = warn;
   return r;
@@ -3578,7 +3592,7 @@ function tpPlan(l) {
 function tpHTML(l) {
   var p = tpPlan(l); if (!p) return '';
   var head = '<section class="sec"><h2>추천 사육 온도</h2>';
-  if (p.none) return head + '<p class="hint" style="margin:0">부화일이나 병 교체 기록을 입력하면 추천 온도가 나와요.</p></section>';
+  if (p.none) return head + '<p class="hint" style="margin:0">부화일이나 병 투입 기록을 입력하면 추천 온도가 나와요.</p></section>';
   var chips = [(p.stage && p.stage !== '미측정' ? p.stage : '령수 미측정'), p.b >= 4 ? '막병' : p.b + '번병', '입병 후 ' + p.d + '일'];
   return head + '<div class="box" style="padding:12px 14px">' +
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b class="num" style="font-size:1.5rem">' + esc(p.temp) + '</b><span class="muted" style="text-align:right">' + chips.map(esc).join(' · ') + '</span></div>' +
@@ -4090,7 +4104,7 @@ function prevSec(r, kind) {
   var p = r.prev || {}, rows = pvRows(r), has = pvHas(r);
   var btn = '<button type="button" class="mini" data-act="dlg" data-type="prev" data-k="' + kind + '" data-id="' + esc(r.id) + '">' + (has ? '수정' : '입력') + '</button>';
   var h = '<section class="sec"><h2>분양 전 기록 ' + btn + '</h2>';
-  if (!has) return h + '<p class="hint">분양해 준 사육자에게 받은 사육 이력(1~5병 체중·교체일, 부화·우화일)이 있으면 ‘입력’으로 적어 두세요. 혈통·누대 관리 자료로 쓰여요.</p></section>';
+  if (!has) return h + '<p class="hint">분양해 준 사육자에게 받은 사육 이력(1~5병 체중·투입일, 부화·우화일)이 있으면 ‘입력’으로 적어 두세요. 혈통·누대 관리 자료로 쓰여요.</p></section>';
   var meta = [p.by ? '사육자 ' + esc(p.by) : '', p.oid ? '원 관리번호 ' + esc(p.oid) : ''].filter(Boolean).join(' · ');
   var dts = [r.hatchDate ? '부화 ' + fmtD(r.hatchDate) : '', r.pupaDate ? '용화 ' + fmtD(r.pupaDate) : '', r.eclosionDate ? '우화 ' + fmtD(r.eclosionDate) : ''].filter(Boolean).join(' · ');
   var mo = (r.hatchDate && r.eclosionDate) ? Math.round((dayNum(r.eclosionDate) - dayNum(r.hatchDate)) / 30.4) : null;
@@ -4125,7 +4139,7 @@ function prevDlg(d, memo, err, acts, tagOf) {
   for (var n = 1; n <= PV_N; n++) {
     var x = rows[n - 1] || {};
     h += '<details class="pe"' + (x.date || n <= 3 ? ' open' : '') + '><summary>' + n + '병' + (x.date ? ' · ' + esc(fmtD(x.date)) : '') + '</summary><div class="pegrid">' +
-      '<label><span>교체일</span><input name="bd' + n + '" type="date" value="' + v(x.date) + '"></label>' +
+      '<label><span>' + n + '병 투입일</span><input name="bd' + n + '" type="date" value="' + v(x.date) + '"></label>' +
       '<label><span>령</span><select name="bs' + n + '">' + optsHTML([['1령', '1령'], ['2령', '2령'], ['3령', '3령']], x.stage || '', '선택 안 함') + '</select></label>' +
       '<label><span>체중 (g)</span><input name="bg' + n + '" type="number" inputmode="decimal" step="0.1" min="0" value="' + v(x.g) + '"></label>' +
       '<label><span>사육통 크기</span><input name="bz' + n + '" type="text" list="dl-pvsize" autocomplete="off" placeholder="예: 800cc" value="' + v(x.size) + '"></label>' +
@@ -4150,7 +4164,7 @@ function prevSave(form, f, err) {
     var d = dt(f['bd' + n]), gv = String(f['bg' + n] || '').trim(), st = String(f['bs' + n] || ''), zz = String(f['bz' + n] || '').trim().slice(0, 12), kd = String(f['bk' + n] || '');
     if (kd !== 'mycelium' && kd !== 'sawdust') kd = '';
     if (!(d || gv || st || zz || kd)) continue;
-    if (!d) return err(n + '병: 교체일을 입력해 주세요.');
+    if (!d) return err(n + '병: 투입일을 입력해 주세요.');
     if (d > today) return err(n + '병: 오늘 이후 날짜는 넣을 수 없어요.');
     if (seen[d]) return err(n + '병: 같은 날짜가 두 번 들어 있어요.');
     seen[d] = 1;
@@ -4176,7 +4190,7 @@ function prevSave(form, f, err) {
 }
 function peDate(v) { v = String(v == null ? '' : v).trim(); return v ? (normDate(v) || '') : ''; }
 function pvSheet(P, Lr) {
-  var rows = [['관리번호', '구분', '사육자', '원 관리번호', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '병', '교체일', '령', '체중(g)', '사육통 크기', '병 종류', '메모']];
+  var rows = [['관리번호', '구분', '사육자', '원 관리번호', '부화일', '용화일', '우화일', '우화 후 크기(mm)', '병', '투입일', '령', '체중(g)', '사육통 크기', '병 종류', '메모']];
   P.map(function (r) { return ['종충', r]; }).concat(Lr.map(function (r) { return ['유충', r]; })).forEach(function (e) {
     var r = e[1], p = r.prev || {}, sz = e[0] === '종충' ? r.size : r.adultSize, rr = pvRows(r);
     if (!p.by && !p.oid && !p.note && !rr.length) return;
@@ -4196,6 +4210,465 @@ function pedExtra(lin) {
   })({ sire: lin.sire, dam: lin.dam }, []);
   return items.length ? '<div class="ctitle" style="margin:10px 0 2px">조상 상세</div><ul style="list-style:none;margin:0;padding:0;font-size:13px;line-height:1.5">' + items.join('') + '</ul>' : '';
 }
+
+function matNo(l, ed) {
+  var mats = (l.mats || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  if (!ed) return mats.length + 1;
+  for (var i = 0; i < mats.length; i++) if (mats[i].id === ed.id) return i + 1;
+  return mats.length + 1;
+}
+
+/* ---------- v1.53: 분양서 (개체 기록으로 자동 채움 → 수정 → 이미지 저장) ---------- */
+var BKW = 720, BKM = 28, BKS = 2;
+var BK_FONT = '"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Segoe UI",sans-serif';
+var BK_SEC = [['photo', '사진'], ['info', '개체 정보'], ['ped', '혈통도'], ['sched', '성장 일정'], ['bottle', '병 투입 기록'], ['sib', '동배 실적'], ['give', '분양 정보']];
+var bkMode = 'view', bkDraft = null, bkCur = null, bkTimer = 0;
+function bkRec(k, id) { return byId(S[k], id); }
+function bkSx(r) { return r.sex === 'M' || r.sex === '♂' ? '♂' : r.sex === 'F' || r.sex === '♀' ? '♀' : ''; }
+function bkDot(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[1] + '.' + m[2] + '.' + m[3] : ''; }
+function bkN(v) { var n = lbNum(v); return n == null ? '' : String(n); }
+function bkLineTxt(n) {
+  if (!n) return '';
+  var b = blCalc(n);
+  return (b.line || b.wild || b.gen != null) ? blName(b) : '무혈';
+}
+function bkNode(n) {
+  if (!n) return { id: '', line: '', size: '', w3: '' };
+  return { id: n.id || '', line: bkLineTxt(n), size: bkN(n.size), w3: n.w3 != null ? bkN(n.w3) : '' };
+}
+function bkMother(k, r) { return String(k === 'parents' ? (r.damId || '') : (r.motherId || '')).trim(); }
+function bkAutoSibs(k, r) {
+  var m = bkMother(k, r); if (!m) return [];
+  var out = [];
+  var one = function (kk, x) {
+    if (kk === k && x.id === r.id) return;
+    if (bkMother(kk, x) !== m) return;
+    var a = lbNum(x.mandL), b = lbNum(x.mandR), mand = a && b ? '악폭 ' + a.toFixed(1) + '/' + b.toFixed(1) : (a || b) ? '악폭 ' + (a || b).toFixed(1) : '';
+    var ph = (x.photos || [])[0];
+    out.push({ id: x.id, sex: bkSx(x), size: bkN(lenOf(x)), mand: mand, note: STATUS[statusOf(x)] + (pvW3(x) != null ? ' · 3령 ' + bkN(pvW3(x)) + 'g' : ''), pid: ph ? ph.id : '', auto: true });
+  };
+  S.larvae.forEach(function (x) { one('larvae', x); });
+  S.parents.forEach(function (x) { one('parents', x); });
+  return out;
+}
+function bkRows(r) {
+  var mats = (r.mats || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return mats.slice(0, 5).map(function (m) {
+    var w = (r.weights || []).filter(function (x) { return x.date === m.date; })[0];
+    return { date: bkDot(m.date), stage: m.stage || (w ? w.stage : '') || '', g: w && typeof w.g === 'number' ? bkN(w.g) : '', size: m.size || '', kind: kindL(m.kind) || '' };
+  });
+}
+function bkPick(ov, key, auto) { return Object.prototype.hasOwnProperty.call(ov, key) ? String(ov[key] == null ? '' : ov[key]) : auto; }
+function bkBreeder() { try { return localStorage.getItem('staglog-bk-breeder') || ''; } catch (e) { return ''; } }
+function bkAuto(k, r) {
+  var bl = blOf(r), md = mandOf(r), lin = lineageOf(r, 2), sx = bkSx(r);
+  var A = {
+    title: [r.species || '', sx].filter(Boolean).join(' ') || '분양서', id: r.id,
+    line: (bl.line || bl.wild || bl.gen != null) ? blName(bl) : '', mate: bl.mate && MATE[bl.mate] ? MATE[bl.mate] : '',
+    size: bkN(lenOf(r)), mL: bkN(r.mandL), mR: bkN(r.mandR), ratio: md && md.ratio != null ? String(Math.round(md.ratio * 10) / 10) : '',
+    hatch: bkDot(r.hatchDate), pupa: bkDot(r.pupaDate), eclo: bkDot(r.eclosionDate),
+    note: '', breeder: bkBreeder(), buyer: r.givenTo || '', date: bkDot(r.givenDate),
+    prevBy: r.prev && r.prev.by ? r.prev.by + (r.prev.oid ? ' (원 관리번호 ' + r.prev.oid + ')' : '') : '',
+    sibNote: ''
+  };
+  var s = bkNode(lin.sire), d = bkNode(lin.dam);
+  A.sId = s.id; A.sLine = s.line; A.sSize = s.size; A.sW3 = s.w3; A.dId = d.id; A.dLine = d.line; A.dSize = d.size; A.dW3 = d.w3;
+  var gs = [lin.sire && lin.sire.sire, lin.sire && lin.sire.dam, lin.dam && lin.dam.sire, lin.dam && lin.dam.dam];
+  gs.forEach(function (n, i) { var g = bkNode(n); A['g' + i + 'id'] = g.id; A['g' + i] = n ? [g.line, g.size ? g.size + 'mm' : ''].filter(Boolean).join(' · ') : ''; });
+  return A;
+}
+function bkData(k, r) {
+  var bk = r.bk || {}, ov = bk.ov || {}, A = bkAuto(k, r), D = { hide: bk.hide || {}, sibHide: bk.sibHide || {} };
+  Object.keys(A).forEach(function (key) { D[key] = bkPick(ov, key, A[key]); });
+  D.sex = bkSx(r);
+  D.bottles = Array.isArray(ov.bottles) ? ov.bottles : bkRows(r);
+  D.autoBottles = bkRows(r);
+  D.nphoto = ov.nphoto == null ? 3 : Math.max(0, Math.min(3, +ov.nphoto || 0));
+  D.photoIds = (r.photos || []).slice(0, D.nphoto).map(function (p) { return p.id; });
+  D.autoSibs = bkAutoSibs(k, r);
+  D.sibs = D.autoSibs.filter(function (s) { return !D.sibHide[s.id]; }).concat((bk.sibs || []).map(function (s) { return { id: s.id || '', sex: s.sex || '', size: s.size || '', mand: s.mand || '', note: s.note || '', pid: s.photo ? s.photo.id : '', auto: false }; })).slice(0, 12);
+  D.self = { sex: D.sex, size: D.size };
+  D.mother = bkMother(k, r);
+  return D;
+}
+function bkImg(src) {
+  return new Promise(function (res) { if (!src) { res(null); return; } var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; });
+}
+function bkLoad(D) {
+  var imgs = {}, ids = D.photoIds.concat(D.sibs.map(function (s) { return s.pid; })).filter(Boolean);
+  return Promise.all(ids.map(function (pid) { return getPhoto(pid).then(bkImg).then(function (im) { imgs[pid] = im; }); })).then(function () { return imgs; });
+}
+/* --- 그리기 도구 --- */
+function bkFont(w, s) { return (w || '') + ' ' + s + 'px ' + BK_FONT; }
+function bkRR(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function bkBox(c, x, y, w, h, r, fill, stroke, lw, dash) {
+  bkRR(c, x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 2; c.setLineDash(dash || []); c.stroke(); c.setLineDash([]); }
+}
+function bkT(c, s, x, y, size, color, weight, align, maxW) {
+  s = String(s == null ? '' : s); c.textBaseline = 'top'; c.textAlign = align || 'left'; c.fillStyle = color;
+  var f = size; c.font = bkFont(weight, f);
+  if (maxW) { var w = c.measureText(s).width; if (w > maxW) { f = Math.max(11, size * maxW / w); c.font = bkFont(weight, f); } }
+  c.fillText(s, x, y);
+}
+function bkWrap(c, s, size, weight, maxW, maxLines) {
+  c.font = bkFont(weight, size);
+  var lines = [];
+  String(s || '').split('\n').forEach(function (para) {
+    var cur = '';
+    para.split(/(\s+)/).forEach(function (tok) {
+      if (!tok) return;
+      if (c.measureText(cur + tok).width <= maxW) { cur += tok; return; }
+      if (cur.trim()) { lines.push(cur.trim()); cur = ''; }
+      if (c.measureText(tok).width <= maxW) { cur = /^\s+$/.test(tok) ? '' : tok; return; }
+      Array.from(tok).forEach(function (ch) { if (c.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ''; } cur += ch; });
+    });
+    lines.push(cur.trim());
+  });
+  if (maxLines && lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,1}$/, '…'); }
+  return lines;
+}
+function bkCover(c, im, x, y, w, h, r) {
+  c.save(); bkRR(c, x, y, w, h, r); c.clip();
+  if (im) { var s = Math.max(w / im.width, h / im.height), dw = im.width * s, dh = im.height * s; c.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); }
+  else { c.fillStyle = '#e3ece5'; c.fillRect(x, y, w, h); bkT(c, '사진 없음', x + w / 2, y + h / 2 - 10, 20, '#8aa093', '', 'center'); }
+  c.restore();
+}
+var BKC = { g: '#1f5a3f', mut: '#5f7367', ink: '#1d2a22', tile: '#f4f7f4', th: '#eaf0ea', ln: '#e4ebe5', blue: '#2f5d8f', rose: '#a14a5c' };
+function bkCard(c, m, y, title, fn) {
+  var x = BKM, w = BKW - 2 * BKM, px = 24, ph = bkMeasure(m, fn, x + px, w - 2 * px), h = 22 + 40 + ph + 22;
+  bkBox(c, x, y, w, h, 20, '#ffffff');
+  bkBox(c, x + px, y + 22, 8, 24, 4, BKC.g);
+  bkT(c, title, x + px + 18, y + 20, 25, BKC.g, 'bold');
+  fn(c, x + px, y + 62, w - 2 * px);
+  return y + h + 16;
+}
+function bkMeasure(m, fn, x, w) { m.save(); var h = fn(m, x, 0, w); m.restore(); return h; }
+function bkTiles(c, x, y, w, items) {
+  var n = items.length, g = 12, tw = (w - g * (n - 1)) / n;
+  items.forEach(function (it, i) {
+    var tx = x + i * (tw + g);
+    bkBox(c, tx, y, tw, 112, 14, BKC.tile);
+    bkT(c, it[0], tx + 14, y + 10, 20, BKC.mut);
+    bkT(c, it[1], tx + 14, y + 38, 34, BKC.g, 'bold', 'left', tw - 28);
+    if (it[2]) bkT(c, it[2], tx + 14, y + 82, 20, BKC.mut);
+  });
+  return 112;
+}
+function bkPedNode(c, x, y, w, h, color, lines) {
+  bkBox(c, x, y, w, h, 10, '#ffffff', '#cfdcd2', 1.5);
+  c.save(); bkRR(c, x, y, w, h, 10); c.clip(); c.fillStyle = color; c.fillRect(x, y, 7, h); c.restore();
+  var th = lines.reduce(function (a, l) { return a + l[1] + 4; }, -4), yy = y + (h - th) / 2;
+  lines.forEach(function (l) { bkT(c, l[0], x + 14 + (w - 14) / 2 - 7, yy, l[1], l[2], l[3], 'center', w - 24); yy += l[1] + 4; });
+}
+/* --- 섹션별 그리기 (각 함수는 높이를 돌려줘요) --- */
+function bkSecPhoto(D, imgs) {
+  return function (c, x, y, w) {
+    var ids = D.photoIds, n = ids.length, g = 10;
+    if (n === 1) { bkCover(c, imgs[ids[0]], x, y, w, 360, 14); return 360; }
+    if (n === 2) { var hw = (w - g) / 2; bkCover(c, imgs[ids[0]], x, y, hw, 300, 14); bkCover(c, imgs[ids[1]], x + hw + g, y, hw, 300, 14); return 300; }
+    var bw = Math.round(w * 0.64), sw = w - bw - g;
+    bkCover(c, imgs[ids[0]], x, y, bw, 300, 14); bkCover(c, imgs[ids[1]], x + bw + g, y, sw, 145, 12); bkCover(c, imgs[ids[2]], x + bw + g, y + 155, sw, 145, 12);
+    return 300;
+  };
+}
+function bkSecInfo(D) {
+  var items = [];
+  if (D.size) items.push(['전체 길이', D.size, 'mm']);
+  if (D.mL || D.mR) items.push(['악폭 좌 / 우', (D.mL || '-') + '/' + (D.mR || '-'), 'mm']);
+  if (D.ratio) items.push(['악폭비', D.ratio + '%', '길이 대비']);
+  return items.length ? function (c, x, y, w) { return bkTiles(c, x, y, w, items); } : null;
+}
+function bkSecPed(D) {
+  var has = D.sId || D.sLine || D.sSize || D.dId || D.dLine || D.dSize;
+  var gs = [0, 1, 2, 3].map(function (i) { return { id: D['g' + i + 'id'], t: D['g' + i] }; }), hasG = gs.some(function (g) { return g.id || g.t; });
+  if (!has && !hasG) return null;
+  return function (c, x, y, w) {
+    var gap = 14, cols = hasG ? 3 : 2, cw = (w - gap * (cols - 1)) / cols, H = hasG ? 4 * 72 + 3 * 10 : 2 * 100 + 16;
+    var pc = hasG ? [y + 36 + 41 - 50, y + 164 + 36 + 41 - 50] : [y, y + 116];
+    var meH = 90, meY = (pc[0] + pc[1] + 100) / 2 - meH / 2 - 0;
+    meY = (pc[0] + 50 + pc[1] + 50) / 2 - meH / 2;
+    var line = '#cfdcd2';
+    c.strokeStyle = line; c.lineWidth = 3;
+    var meR = x + cw, pL = x + cw + gap, pR = pL + cw;
+    [pc[0], pc[1]].forEach(function (py) { c.beginPath(); c.moveTo(meR, meY + meH / 2); c.lineTo(meR + gap / 2, meY + meH / 2); c.lineTo(meR + gap / 2, py + 50); c.lineTo(pL, py + 50); c.stroke(); });
+    var self = [[D.id, 22, BKC.ink, 'bold'], [D.sex + (D.size ? ' ' + D.size + 'mm' : ''), 18, BKC.mut, '']];
+    bkBox(c, x, meY, cw, meH, 10, '#e4f0e7', BKC.g, 2.5); bkPedNode(c, x, meY, cw, meH, BKC.g, self);
+    var par = function (py, sym, color, id, ln, sz, w3) {
+      var L = [[sym + ' ' + (id || (sym === '♂' ? '아비' : '어미')), 22, BKC.ink, 'bold']], t = [ln, sz ? sz + 'mm' : ''].filter(Boolean).join(' · ');
+      if (t) L.push([t, 18, BKC.mut, '']); if (w3) L.push(['3령 ' + w3 + 'g', 18, BKC.mut, '']);
+      bkPedNode(c, pL, py, cw, 100, color, L);
+    };
+    par(pc[0], '♂', BKC.blue, D.sId, D.sLine, D.sSize, D.sW3); par(pc[1], '♀', BKC.rose, D.dId, D.dLine, D.dSize, D.dW3);
+    if (hasG) {
+      var gl = [['♂ 아비의 아비', BKC.blue], ['♀ 아비의 어미', BKC.rose], ['♂ 어미의 아비', BKC.blue], ['♀ 어미의 어미', BKC.rose]], gx = pR + gap;
+      gs.forEach(function (g, i) {
+        var gy = y + i * 82; c.strokeStyle = line; c.lineWidth = 3;
+        var py = pc[i < 2 ? 0 : 1] + 50; c.beginPath(); c.moveTo(pR, py); c.lineTo(pR + gap / 2, py); c.lineTo(pR + gap / 2, gy + 36); c.lineTo(gx, gy + 36); c.stroke();
+        var L = [[gl[i][0], 17, BKC.mut, '']]; if (g.id) L.push([g.id, 20, BKC.ink, 'bold']); if (g.t) L.push([g.t, 19, BKC.ink, '']); else if (!g.id) L.push(['정보 없음', 19, '#8aa093', '']);
+        bkPedNode(c, gx, gy, cw, 72, gl[i][1], L);
+      });
+    }
+    return H;
+  };
+}
+function bkSecSched(D) {
+  if (!D.hatch && !D.pupa && !D.eclo) return null;
+  return function (c, x, y, w) {
+    var cw = w / 3, hd = [['부화', D.hatch], ['용화', D.pupa], ['우화', D.eclo]];
+    c.save(); bkRR(c, x, y, w, 50, 6); c.clip(); c.fillStyle = BKC.th; c.fillRect(x, y, w, 50); c.restore();
+    hd.forEach(function (h, i) { bkT(c, h[0], x + cw * i + cw / 2, y + 12, 23, '#41584a', 'bold', 'center'); bkT(c, h[1] || '—', x + cw * i + cw / 2, y + 66, 23, h[1] ? BKC.ink : '#8aa093', '', 'center', cw - 8); });
+    c.fillStyle = BKC.ln; c.fillRect(x, y + 106, w, 2);
+    return 110;
+  };
+}
+function bkSecBottle(D) {
+  var rows = D.bottles.filter(function (b) { return b && (b.date || b.stage || b.g || b.size || b.kind); });
+  if (!rows.length) return null;
+  return function (c, x, y, w) {
+    var fr = [0.11, 0.25, 0.12, 0.16, 0.18, 0.18], cx = [], acc = x;
+    fr.forEach(function (f) { cx.push([acc, w * f]); acc += w * f; });
+    c.save(); bkRR(c, x, y, w, 46, 6); c.clip(); c.fillStyle = BKC.th; c.fillRect(x, y, w, 46); c.restore();
+    ['', '투입일', '령', '체중', '사육통', '병 종류'].forEach(function (h, i) { bkT(c, h, cx[i][0] + cx[i][1] / 2, y + 11, 22, '#41584a', 'bold', 'center'); });
+    var yy = y + 46;
+    rows.forEach(function (b, i) {
+      var cy = yy + 14;
+      bkT(c, (i + 1) + '병', cx[0][0] + cx[0][1] / 2, cy, 23, BKC.g, 'bold', 'center');
+      bkT(c, b.date || '', cx[1][0] + cx[1][1] / 2, cy, 22, BKC.ink, '', 'center', cx[1][1] - 6);
+      bkT(c, b.stage || '', cx[2][0] + cx[2][1] / 2, cy, 22, BKC.ink, '', 'center');
+      bkT(c, b.g ? b.g + 'g' : '', cx[3][0] + cx[3][1] / 2, cy, 22, BKC.ink, '', 'center', cx[3][1] - 6);
+      bkT(c, b.size || '', cx[4][0] + cx[4][1] / 2, cy, 22, BKC.ink, '', 'center', cx[4][1] - 6);
+      if (b.kind) {
+        var mc = b.kind === '균사' ? ['#e7f1e6', '#2f6b2f'] : b.kind === '톱밥' ? ['#f7ecd4', '#7c5a12'] : ['#eef2ee', BKC.ink];
+        c.font = bkFont('', 20); var tw = Math.min(c.measureText(b.kind).width + 24, cx[5][1] - 4), tx = cx[5][0] + cx[5][1] / 2 - tw / 2;
+        bkBox(c, tx, cy - 1, tw, 30, 15, mc[0]); bkT(c, b.kind, cx[5][0] + cx[5][1] / 2, cy + 2, 20, mc[1], '', 'center', tw - 10);
+      }
+      yy += 54; c.fillStyle = BKC.ln; c.fillRect(x, yy - 2, w, 1.5);
+    });
+    var wt = rows.map(function (b) { return parseFloat(b.g); }), ok = wt.filter(function (v) { return v > 0; });
+    if (ok.length >= 2) {
+      var mx = Math.max.apply(null, ok), bh = 130, top = yy + 46, n = rows.length, g = 16, bw = (w - 20 - g * (n - 1)) / n;
+      rows.forEach(function (b, i) {
+        var v = wt[i]; if (!(v > 0)) return;
+        var h = Math.max(6, v / mx * bh), bx = x + 10 + i * (bw + g);
+        c.save(); bkRR(c, bx, top + bh - h, bw, h + 8, 8); c.clip(); c.fillStyle = '#79b58f'; c.fillRect(bx, top + bh - h, bw, h); c.restore();
+        bkT(c, b.g + 'g', bx + bw / 2, top + bh - h - 28, 21, BKC.g, 'bold', 'center', bw + g - 4);
+      });
+      bkT(c, '병별 체중 변화 (1병 → ' + n + '병)', x + w / 2, top + bh + 10, 20, BKC.mut, '', 'center');
+      return top + bh + 40 - y;
+    }
+    return yy - y;
+  };
+}
+function bkSecSib(D, imgs) {
+  var all = D.sibs, selfL = D.self;
+  var sizes = function (sx) { var a = []; if (selfL.sex === sx && parseFloat(selfL.size) > 0) a.push(parseFloat(selfL.size)); all.forEach(function (s) { if (s.sex === sx && parseFloat(s.size) > 0) a.push(parseFloat(s.size)); }); return a; };
+  var mM = sizes('♂'), mF = sizes('♀');
+  if (!all.length && !D.sibNote) return null;
+  return function (c, x, y, w) {
+    var yy = y, tiles = [['동배 수', (all.length + 1) + '마리', D.mother ? '어미 ' + D.mother : '']];
+    if (mM.length) tiles.push(['♂ 최대', String(Math.max.apply(null, mM)), 'mm']);
+    if (mF.length) tiles.push(['♀ 최대', String(Math.max.apply(null, mF)), 'mm']);
+    yy += bkTiles(c, x, yy, w, tiles) + 12;
+    if (D.sibNote) { var L = bkWrap(c, D.sibNote, 22, '', w, 6); L.forEach(function (ln) { bkT(c, ln, x, yy, 22, BKC.ink); yy += 31; }); yy += 8; }
+    var g = 12, cw = (w - g) / 2, ch = 268;
+    all.forEach(function (s, i) {
+      var col = i % 2, row = Math.floor(i / 2), cx = x + col * (cw + g), cy = yy + row * (ch + g);
+      bkBox(c, cx, cy, cw, ch, 16, '#ffffff', '#dde6df', 2);
+      bkCover(c, s.pid ? imgs[s.pid] : null, cx + 2, cy + 2, cw - 4, 140, 14);
+      bkT(c, (s.id || '이름 없음') + (s.sex ? ' ' + s.sex : ''), cx + 14, cy + 152, 23, BKC.ink, 'bold', 'left', cw - 28 - (s.size ? 100 : 0));
+      if (s.size) bkT(c, s.size + 'mm', cx + cw - 14, cy + 152, 23, BKC.g, 'bold', 'right');
+      var ty = cy + 184;
+      if (s.mand) { bkT(c, s.mand, cx + 14, ty, 19, BKC.mut, '', 'left', cw - 28); ty += 26; }
+      bkWrap(c, s.note || '', 19, '', cw - 28, 2).forEach(function (ln) { if (ln) { bkT(c, ln, cx + 14, ty, 19, BKC.mut); ty += 25; } });
+    });
+    yy += Math.ceil(all.length / 2) * (ch + g);
+    bkT(c, '동배 = 같은 어미에게서 나온 개체예요', x, yy + 4, 19, '#8aa093');
+    return yy + 30 - y;
+  };
+}
+function bkSecGive(D) {
+  if (!D.note && !D.breeder && !D.prevBy && !D.buyer && !D.date) return null;
+  return function (c, x, y, w) {
+    var yy = y;
+    if (D.note) { bkWrap(c, D.note, 23, '', w, 8).forEach(function (ln) { bkT(c, ln, x, yy, 23, BKC.ink); yy += 33; }); yy += 8; }
+    var row = function (l, r) { if (!l && !r) return; if (l) bkT(c, l, x, yy, 21, BKC.mut, '', 'left', w * 0.56); if (r) bkT(c, r, x + w, yy, 21, BKC.mut, '', 'right', w * 0.42); yy += 32; };
+    var p1 = [D.breeder ? '분양자 ' + D.breeder : '', D.prevBy ? '전 사육자 ' + D.prevBy : ''], p2 = [D.buyer ? '분양받는 분 ' + D.buyer : '', D.date ? '분양일 ' + D.date : ''];
+    row(p1[0] || p1[1], p1[0] ? p1[1] : ''); row(p2[0] || p2[1], p2[0] ? p2[1] : '');
+    return yy - y;
+  };
+}
+function bkDraw(c, m, D, imgs) {
+  var W = BKW, y = 0;
+  c.fillStyle = '#eef2ee'; c.fillRect(0, 0, W, 4000);
+  y = BKM;
+  /* 머리글 */
+  var chips = []; if (D.id) chips.push('관리번호 ' + D.id); if (D.line) chips.push('혈통 ' + D.line); if (D.mate) chips.push(D.mate); if (D.size) chips.push(D.size + 'mm');
+  var cxx = 28 + 28, cyy = y + 106, rowsN = 1, cw = W - 2 * BKM - 56;
+  c.font = bkFont('', 22); var pos = [], px = 0;
+  chips.forEach(function (t) { var tw = c.measureText(t).width + 28; if (px + tw > cw && px > 0) { px = 0; rowsN++; } pos.push([px, rowsN - 1, tw]); px += tw + 8; });
+  var hh = 26 + 21 + 8 + 48 + 14 + rowsN * 40 + 14;
+  bkBox(c, BKM, y, W - 2 * BKM, hh, 22, BKC.g);
+  bkT(c, 'BREEDING RECORD · 분양서', BKM + 28, y + 26, 21, 'rgba(255,255,255,0.8)');
+  bkT(c, D.title, BKM + 28, y + 56, 40, '#ffffff', 'bold', 'left', cw);
+  chips.forEach(function (t, i) { var p = pos[i], bx = BKM + 28 + p[0], by = y + 110 + p[1] * 40; bkBox(c, bx, by, p[2], 34, 17, 'rgba(255,255,255,0.18)'); bkT(c, t, bx + p[2] / 2, by + 5, 22, '#ffffff', '', 'center', p[2] - 12); });
+  y += hh + 16;
+  var H = D.hide, add = function (key, title, fn) { if (fn && !H[key]) y = bkCard(c, m, y, title, fn); };
+  if (D.photoIds.length) add('photo', '사진', bkSecPhoto(D, imgs));
+  add('info', '개체 정보', bkSecInfo(D));
+  add('ped', '혈통도', bkSecPed(D));
+  add('sched', '성장 일정', bkSecSched(D));
+  add('bottle', '병 투입 기록', bkSecBottle(D));
+  add('sib', '동배 실적', bkSecSib(D, imgs));
+  add('give', '분양 정보', bkSecGive(D));
+  bkT(c, 'StagLog로 작성한 사육 기록', W / 2, y + 4, 19, '#8aa093', '', 'center');
+  return y + 44;
+}
+function bkBuild(k, r) {
+  var D = bkData(k, r);
+  return bkLoad(D).then(function (imgs) {
+    var mc = document.createElement('canvas'); mc.width = BKW; mc.height = 4000; var m = mc.getContext('2d');
+    var H = Math.ceil(bkDraw(m, m, D, imgs)), cv = document.createElement('canvas');
+    cv.width = BKW * BKS; cv.height = H * BKS; var c = cv.getContext('2d'); c.scale(BKS, BKS);
+    c.fillStyle = '#eef2ee'; c.fillRect(0, 0, BKW, H);
+    bkDraw(c, m, D, imgs);
+    return { canvas: cv, D: D };
+  });
+}
+/* --- 화면 --- */
+function bkBtn(kind, r) {
+  var s = statusOf(r); if (s === 'dead') return '';
+  return '<div style="margin:10px 0 0"><button type="button" class="btn" data-act="bunyang" data-k="' + kind + '" data-id="' + esc(r.id) + '">📄 분양서 만들기</button></div>';
+}
+function bkFld(label, key, val, ph, type) {
+  return '<label style="display:block;margin:0 0 6px"><span style="font-size:11px;color:var(--muted)">' + label + '</span><input type="' + (type || 'text') + '" data-bkf="' + key + '" autocomplete="off" value="' + esc(val == null ? '' : val) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>';
+}
+function bkDlgHTML(d) {
+  var r = bkRec(d.k, d.id); if (!r) return '';
+  var head = '<h2>분양서 <span class="tag">' + esc(r.id) + '</span></h2>';
+  if (bkMode === 'edit' && bkDraft) return head + bkEditHTML(d.k, r);
+  var D = bkData(d.k, r), edited = !!(r.bk && (Object.keys(r.bk.ov || {}).length || (r.bk.sibs || []).length));
+  var chips = BK_SEC.map(function (x) { return '<button type="button" class="chip" data-act="bkopt" data-o="' + x[0] + '" aria-pressed="' + (D.hide[x[0]] ? 'false' : 'true') + '">' + x[1] + '</button>'; }).join('');
+  return head + '<div id="bkwrap" style="min-height:120px"><p class="hint">분양서를 만드는 중이에요…</p></div>' +
+    '<p class="hint" style="margin:8px 0 6px">' + (edited ? '✎ 고친 내용이 들어 있어요. ' : '개체 기록으로 자동으로 채웠어요. ') + '넣을 항목을 고르고, 내용은 ‘수정’에서 바꿀 수 있어요. 분양서에서 바꾼 내용은 개체 기록에는 영향이 없어요.</p><div class="chips" style="flex-wrap:wrap">' + chips + '</div>' +
+    '<div class="acts"><button type="button" class="btn" data-act="close">닫기</button><button type="button" class="btn" data-act="bkedit">✎ 수정</button><button type="button" class="btn pri" data-act="bksave">이미지 저장</button></div>';
+}
+function bkPaint() {
+  var d = S.dlg; if (!d || d.type !== 'bunyang' || bkMode !== 'view') return;
+  var r = bkRec(d.k, d.id); if (!r) return;
+  var tok = ++bkTimer;
+  bkBuild(d.k, r).then(function (o) {
+    if (tok !== bkTimer || !S.dlg || S.dlg.type !== 'bunyang' || bkMode !== 'view') return;
+    bkCur = { canvas: o.canvas, name: 'bunyang_' + r.id + '.png' };
+    var w = document.getElementById('bkwrap'); if (!w) return;
+    w.innerHTML = '<img class="bkimg" alt="분양서 미리보기" style="width:100%;display:block;border:1px solid var(--line,#8884);border-radius:10px" src="' + o.canvas.toDataURL('image/png') + '">';
+  }).catch(function () { var w = document.getElementById('bkwrap'); if (w) w.innerHTML = '<p class="hint">분양서를 만들지 못했어요. 닫았다가 다시 열어 주세요.</p>'; });
+}
+function bkRe() { var d = S.dlg; if (!d || d.type !== 'bunyang') return; openDlg({ type: 'bunyang', k: d.k, id: d.id }); bkPaint(); }
+function bkOpen(t) { bkMode = 'view'; bkDraft = null; bkCur = null; openDlg({ type: 'bunyang', k: t.dataset.k, id: t.dataset.id }); bkPaint(); }
+function bkToggle(t) {
+  var d = S.dlg, o = t.dataset.o; if (!d || bkMode !== 'view') return;
+  mutate(d.k, d.id, function (x) { x.bk = x.bk || {}; x.bk.hide = x.bk.hide || {}; if (x.bk.hide[o]) delete x.bk.hide[o]; else x.bk.hide[o] = 1; });
+  bkRe();
+}
+function bkEditStart() {
+  var d = S.dlg, r = bkRec(d.k, d.id); if (!r) return;
+  bkDraft = JSON.parse(JSON.stringify(r.bk || {})); bkDraft.ov = bkDraft.ov || {}; bkDraft.sibs = bkDraft.sibs || []; bkDraft.sibHide = bkDraft.sibHide || {}; bkDraft.fresh = [];
+  if (!Array.isArray(bkDraft.ov.bottles)) bkDraft.ov.bottles = bkRows(r).concat([{}, {}, {}, {}, {}]).slice(0, 5).map(function (b) { return { date: b.date || '', stage: b.stage || '', g: b.g || '', size: b.size || '', kind: b.kind || '' }; });
+  bkMode = 'edit'; bkRe();
+}
+function bkEditHTML(k, r) {
+  var ov = bkDraft.ov, A = bkAuto(k, r), v = function (key) { return bkPick(ov, key, A[key]); };
+  var sec = function (t) { return '<h3 style="margin:14px 0 6px;font-size:13px">' + t + '</h3>'; };
+  var h = '<p class="hint" style="margin:6px 0">내용을 고친 뒤 <b>저장</b>을 누르면 분양서에 반영돼요(개체 기록은 바뀌지 않아요). 비우면 그 항목은 빠져요.</p>';
+  h += sec('머리글·개체 정보') + bkFld('제목 (종·성별)', 'title', v('title')) + bkFld('관리번호', 'id', v('id')) + bkFld('혈통', 'line', v('line')) +
+    bkFld('전체 길이 (mm)', 'size', v('size')) + bkFld('악폭 좌 (mm)', 'mL', v('mL')) + bkFld('악폭 우 (mm)', 'mR', v('mR')) + bkFld('악폭비 (%)', 'ratio', v('ratio'));
+  h += sec('사진') + '<label style="display:block;margin:0 0 6px"><span style="font-size:11px;color:var(--muted)">넣을 사진 수 (앞에서부터, 순서는 사진을 길게 눌러 바꿔요)</span><select data-bkf="nphoto">' + [0, 1, 2, 3].map(function (n) { return '<option value="' + n + '"' + ((ov.nphoto == null ? 3 : +ov.nphoto) === n ? ' selected' : '') + '>' + n + '장</option>'; }).join('') + '</select></label>';
+  h += sec('혈통도 · 아비') + bkFld('아비 관리번호', 'sId', v('sId')) + bkFld('아비 혈통', 'sLine', v('sLine')) + bkFld('아비 길이 (mm)', 'sSize', v('sSize')) + bkFld('아비 3령 최대 체중 (g)', 'sW3', v('sW3'));
+  h += sec('혈통도 · 어미') + bkFld('어미 관리번호', 'dId', v('dId')) + bkFld('어미 혈통', 'dLine', v('dLine')) + bkFld('어미 길이 (mm)', 'dSize', v('dSize')) + bkFld('어미 3령 최대 체중 (g)', 'dW3', v('dW3'));
+  var gl = ['아비의 아비', '아비의 어미', '어미의 아비', '어미의 어미'];
+  h += sec('혈통도 · 조부모');
+  gl.forEach(function (n, i) { h += bkFld(n + ' 관리번호', 'g' + i + 'id', v('g' + i + 'id')) + bkFld(n + ' (혈통·길이)', 'g' + i, v('g' + i), '예: 마리오 F3 · 80.1mm'); });
+  h += sec('성장 일정') + bkFld('부화', 'hatch', v('hatch'), '2025.03.02') + bkFld('용화', 'pupa', v('pupa'), '2026.03.28') + bkFld('우화', 'eclo', v('eclo'), '2026.05.14');
+  h += sec('병 투입 기록 (최대 5병)');
+  ov.bottles.forEach(function (b, i) {
+    h += '<div style="border:1px solid var(--line,#8884);border-radius:10px;padding:8px;margin:0 0 8px"><b style="font-size:12px">' + (i + 1) + '병</b>' +
+      ['date|투입일 (2025.03.02)', 'stage|령 (예: 3령)', 'g|체중 (g)', 'size|사육통 (예: 800cc)', 'kind|병 종류 (균사·톱밥)'].map(function (f) { var p = f.split('|'); return '<input type="text" data-bkb="' + i + '|' + p[0] + '" autocomplete="off" placeholder="' + esc(p[1]) + '" value="' + esc(b[p[0]] || '') + '" style="margin-top:4px">'; }).join('') + '</div>';
+  });
+  var auto = bkAutoSibs(k, r);
+  h += sec('동배 실적 (같은 어미 ' + (bkMother(k, r) || '미입력') + ')');
+  if (!bkMother(k, r)) h += '<p class="hint">어미를 지정하면 같은 어미의 개체가 자동으로 들어와요. 어미가 기록에 없다면 아래에서 직접 추가하세요.</p>';
+  h += bkFld('동배 설명', 'sibNote', v('sibNote'), '예: 같은 산란 세팅에서 전원 우화, ♂ 모두 78mm 이상');
+  auto.forEach(function (s) { h += '<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:13px"><input type="checkbox" data-bkhs="' + esc(s.id) + '"' + (bkDraft.sibHide[s.id] ? '' : ' checked') + '>' + esc(s.id) + ' ' + esc(s.sex) + ' ' + (s.size ? esc(s.size) + 'mm' : '') + '</label>'; });
+  bkDraft.sibs.forEach(function (s, i) {
+    h += '<div style="border:1px solid var(--line,#8884);border-radius:10px;padding:8px;margin:0 0 8px"><b style="font-size:12px">직접 추가 ' + (i + 1) + '</b>' +
+      ['id|관리번호·이름', 'sex|성별 (♂ 또는 ♀)', 'size|길이 (mm)', 'mand|악폭 (예: 악폭 11.9/12.0)', 'note|메모 (예: 분양 완료 · 3령 32g)'].map(function (f) { var p = f.split('|'); return '<input type="text" data-bks="' + i + '|' + p[0] + '" autocomplete="off" placeholder="' + esc(p[1]) + '" value="' + esc(s[p[0]] || '') + '" style="margin-top:4px">'; }).join('') +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="file" accept="image/*" data-bkphoto="' + i + '" style="flex:1;min-width:0">' + (s.photo ? '<span style="font-size:12px">📷 사진 있음</span>' : '') + '<button type="button" class="btn" data-act="bkdelsib" data-i="' + i + '">삭제</button></div></div>';
+  });
+  if (bkDraft.sibs.length < 8) h += '<div style="margin:0 0 8px"><button type="button" class="btn" data-act="bkaddsib">＋ 동배 직접 추가</button></div>';
+  h += sec('분양 정보') + bkFld('분양 메모', 'note', v('note'), '예: 활동 중이에요. 합사 전 분리해 주세요') + bkFld('분양자', 'breeder', v('breeder')) + bkFld('전 사육자', 'prevBy', v('prevBy')) + bkFld('분양받는 분', 'buyer', v('buyer')) + bkFld('분양일', 'date', v('date'), '2026.12.21');
+  h += '<div style="margin:6px 0 8px"><button type="button" class="btn" data-act="bkreset">자동 값으로 되돌리기</button></div>';
+  return h + '<div class="acts"><button type="button" class="btn" data-act="bkcancel">취소</button><button type="button" class="btn pri" data-act="bkok">저장</button></div>';
+}
+function bkAddSib() { if (!bkDraft) return; bkDraft.sibs.push({ id: '', sex: '', size: '', mand: '', note: '' }); bkRe(); }
+function bkDelSib(t) {
+  if (!bkDraft) return; var i = +t.dataset.i, s = bkDraft.sibs[i]; if (!s) return;
+  if (s.photo && bkDraft.fresh.indexOf(s.photo.id) >= 0) { try { photoCache.delete(s.photo.id); phDel(s.photo.id); } catch (e) { /* ignore */ } }
+  bkDraft.sibs.splice(i, 1); bkRe();
+}
+function bkReset() {
+  if (!bkDraft) return;
+  bkDraft.fresh.forEach(function (id) { try { photoCache.delete(id); phDel(id); } catch (e) { /* ignore */ } });
+  bkDraft.ov = {}; bkDraft.sibs = []; bkDraft.sibHide = {}; bkDraft.fresh = []; var d = S.dlg, r = bkRec(d.k, d.id);
+  bkDraft.ov.bottles = bkRows(r).concat([{}, {}, {}, {}, {}]).slice(0, 5).map(function (b) { return { date: b.date || '', stage: b.stage || '', g: b.g || '', size: b.size || '', kind: b.kind || '' }; });
+  bkRe();
+}
+function bkCancel() {
+  if (bkDraft) bkDraft.fresh.forEach(function (id) { try { photoCache.delete(id); phDel(id); } catch (e) { /* ignore */ } });
+  bkDraft = null; bkMode = 'view'; bkRe();
+}
+function bkOk() {
+  var d = S.dlg, r = bkRec(d.k, d.id); if (!r || !bkDraft) return;
+  var keep = {}; bkDraft.sibs.forEach(function (s) { if (s.photo) keep[s.photo.id] = 1; });
+  ((r.bk && r.bk.sibs) || []).forEach(function (s) { if (s.photo && !keep[s.photo.id]) { try { photoCache.delete(s.photo.id); phDel(s.photo.id); } catch (e) { /* ignore */ } } });
+  var nb = bkDraft.ov.bottles.map(function (b) { return { date: b.date || '', stage: b.stage || '', g: b.g || '', size: b.size || '', kind: b.kind || '' }; });
+  var out = { ov: bkDraft.ov, hide: (r.bk && r.bk.hide) || {}, sibHide: bkDraft.sibHide, sibs: bkDraft.sibs.filter(function (s) { return s.id || s.size || s.note || s.mand || s.photo; }) };
+  out.ov.bottles = nb;
+  if (bkDraft.ov.breeder) { try { localStorage.setItem('staglog-bk-breeder', bkDraft.ov.breeder); } catch (e) { /* ignore */ } }
+  mutate(d.k, d.id, function (x) { x.bk = out; });
+  bkDraft = null; bkMode = 'view'; bkRe(); toast('수정한 내용을 저장했어요');
+}
+function bkSave() {
+  if (bkMode !== 'view' || !bkCur) { toast('분양서를 만드는 중이에요. 잠시 후 다시 눌러 주세요'); return; }
+  bkCur.canvas.toBlob(function (bl) {
+    if (!bl) { toast('이미지를 만들지 못했어요'); return; }
+    bl.arrayBuffer().then(function (ab) { saveFile(bkCur.name, new Uint8Array(ab), 'image/png').then(function (ok) { if (ok) toast('분양서 이미지를 저장했어요'); }); });
+  }, 'image/png');
+}
+document.addEventListener('input', function (e) {
+  var t = e.target; if (!t || !t.dataset || !S.dlg || S.dlg.type !== 'bunyang' || bkMode !== 'edit' || !bkDraft) return;
+  if (t.dataset.bkf) bkDraft.ov[t.dataset.bkf] = t.value;
+  else if (t.dataset.bkb) { var p = t.dataset.bkb.split('|'); if (bkDraft.ov.bottles[+p[0]]) bkDraft.ov.bottles[+p[0]][p[1]] = t.value; }
+  else if (t.dataset.bks) { var q = t.dataset.bks.split('|'); if (bkDraft.sibs[+q[0]]) bkDraft.sibs[+q[0]][q[1]] = t.value; }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || !t.dataset || !S.dlg || S.dlg.type !== 'bunyang' || bkMode !== 'edit' || !bkDraft) return;
+  if (t.dataset.bkhs) { if (t.checked) delete bkDraft.sibHide[t.dataset.bkhs]; else bkDraft.sibHide[t.dataset.bkhs] = 1; return; }
+  if (t.dataset.bkf === 'nphoto') { bkDraft.ov.nphoto = +t.value; return; }
+  if (t.dataset.bkphoto != null && t.files && t.files[0]) {
+    var i = +t.dataset.bkphoto, s = bkDraft.sibs[i]; if (!s) return;
+    loadImg(t.files[0]).then(function (im) {
+      var full = shrink(im, 800, 0.6); if (full.length > 230000) full = shrink(im, 640, 0.5);
+      var thumb = shrink(im, 160, 0.55), pid = rid() + rid();
+      return phSet(pid, full).then(function () {
+        photoCache.set(pid, full);
+        if (s.photo && bkDraft.fresh.indexOf(s.photo.id) >= 0) { try { photoCache.delete(s.photo.id); phDel(s.photo.id); } catch (x) { /* ignore */ } }
+        s.photo = { id: pid, thumb: thumb }; bkDraft.fresh.push(pid); bkRe();
+      });
+    }).catch(function () { toast('사진을 열 수 없어요.'); });
+  }
+});
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
 function phConsumeLP() { var r = phLP; phLP = false; return r; }
