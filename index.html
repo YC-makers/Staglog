@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.58', APP_DATE = '2026-12-21';
+const APP_VERSION = 'v1.59', APP_DATE = '2026-12-21';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -580,6 +580,7 @@ async function loadLocal() {
   }
   if (j) { S.parents = j.parents || []; S.larvae = j.larvae || []; S.supplies = j.supplies || []; S.tips = j.tips || []; S.speciesPref = j.speciesPref || { custom: [], hidden: [] }; }
   migBottles();
+  await seedTips();
   S.ready = { parents: 1, larvae: 1, supplies: 1 };
   try { if (navigator.storage && navigator.storage.persist) S.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { /* ignore */ }
 }
@@ -2517,6 +2518,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'bkaddsib') bkAddSib();
   else if (a === 'bkdelsib') bkDelSib(t);
   else if (a === 'bksave') bkSave();
+  else if (a === 'tipexport') tipExport();
   else if (a === 'lbsize' || a === 'lbpreset') lbSizeApply(t);
   else if (a === 'lb412reset') lb412Reset();
   else if (a === 'lb412edit') lb412Edit();
@@ -3023,6 +3025,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.59', '2026-12-22', '기본 사육팁·내보내기', ['사육팁 탭 아래 ‘사육팁 내보내기’로 올려 둔 팁(사진 포함)을 파일 하나로 저장할 수 있어요.', '앱에 기본 사육팁을 넣을 수 있게 했어요. 기본 팁은 처음 열 때 한 번만 사육팁에 들어오고, 지워도 다시 생기지 않아요.']],
   ['v1.58', '2026-12-22', '분양서 버튼 위치', ['‘분양서 만들기’ 버튼을 ‘라벨 만들기’ 옆에 나란히 두었어요.']],
   ['v1.57', '2026-12-22', '분양서 체중 그래프', ['분양서의 병별 체중 막대그래프 위에 꺾은선을 겹쳐 표시해요. 체중 변화 흐름이 한눈에 보여요.']],
   ['v1.56', '2026-12-22', '분양서 분양 정보 항상 표시', ['분양자·분양일·분양받는 분이 비어 있어도 ‘분양 정보’ 칸이 항상 나와요. 빈 칸은 밑줄로 남고, ✎ 수정에서 채울 수 있어요.']],
@@ -3438,7 +3441,8 @@ function viewTips() {
   var tags = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || collator.compare(a, b); });
   return banners() + '<input id="tq" type="search" inputmode="search" autocomplete="off" placeholder="제목·내용·태그 검색" value="' + esc(S.tq) + '" aria-label="사육팁 검색">' +
     (tags.length ? '<div class="chips">' + tags.map(function (x) { return '<button type="button" class="chip" data-act="tiptag" data-v="' + esc(x) + '" aria-pressed="' + (S.tg === x) + '">#' + esc(x) + '<span>' + cnt[x] + '</span></button>'; }).join('') + '</div>' : '') +
-    '<div id="tiplist">' + tipListHTML() + '</div>';
+    '<div id="tiplist">' + tipListHTML() + '</div>' +
+    '<p style="margin:14px 0 0"><button type="button" class="btn" data-act="tipexport">⬇ 사육팁 내보내기</button></p><p class="hint" style="margin:4px 0 0">올려 둔 사육팁(사진 포함)을 파일 하나로 저장해요.</p>';
 }
 function viewTip(id) {
   var t = byId(S.tips, id);
@@ -4713,6 +4717,53 @@ document.addEventListener('change', function (e) {
     }).catch(function () { toast('사진을 열 수 없어요.'); });
   }
 });
+
+/* ---------- v1.59: 기본 사육팁(앱에 포함) + 사육팁 내보내기 ---------- */
+var BUILTIN_TIPS = /*BUILTIN_TIPS_JSON*/[]/*END*/;
+function tipSeenGet() { try { return JSON.parse(localStorage.getItem('staglog-tips-seen') || '[]') || []; } catch (e) { return []; } }
+function tipSeenSet(a) { try { localStorage.setItem('staglog-tips-seen', JSON.stringify(a)); } catch (e) { /* ignore */ } }
+async function seedTips() {
+  try {
+    if (!BUILTIN_TIPS.length) return;
+    var seen = tipSeenGet(), changed = false;
+    var mkPhotos = async function (b) {
+      var phs = [];
+      for (var k = 0; k < (b.photos || []).length; k++) { var p = b.photos[k]; if (p && p.id && p.data) { await phSet(p.id, p.data); phs.push({ id: p.id, thumb: p.thumb || p.data }); } }
+      return phs;
+    };
+    for (var i = 0; i < BUILTIN_TIPS.length; i++) {
+      var b = BUILTIN_TIPS[i]; if (!b || !b.id) continue;
+      var bt = b.updatedAt || b.createdAt || 0, cur = null;
+      for (var j = 0; j < S.tips.length; j++) if (S.tips[j].id === b.id) cur = S.tips[j];
+      if (cur) {
+        /* 기본 팁이 새로 고쳐졌고, 이 폰에서 따로 고치지 않았다면 새 내용으로 바꿔요 */
+        if (cur._b != null && bt > cur._b && cur.updatedAt === cur._b) {
+          cur.title = b.title || ''; cur.tags = b.tags || []; cur.body = b.body || ''; cur.link = b.link || ''; cur.photos = await mkPhotos(b);
+          cur.updatedAt = bt; cur._b = bt; changed = true;
+        }
+        if (seen.indexOf(b.id) < 0) { seen.push(b.id); changed = true; }
+        continue;
+      }
+      if (seen.indexOf(b.id) >= 0) continue;
+      seen.push(b.id); changed = true;
+      S.tips.push({ id: b.id, title: b.title || '', tags: b.tags || [], body: b.body || '', link: b.link || '', photos: await mkPhotos(b), createdAt: b.createdAt || Date.now(), updatedAt: bt || Date.now(), _b: bt || 0 });
+      S.tips[S.tips.length - 1].updatedAt = bt || S.tips[S.tips.length - 1].updatedAt; S.tips[S.tips.length - 1]._b = S.tips[S.tips.length - 1].updatedAt;
+    }
+    if (changed) { tipSeenSet(seen); try { saveLocal(); } catch (e) { /* ignore */ } }
+  } catch (e) { /* ignore */ }
+}
+async function tipExport() {
+  if (!S.tips.length) { toast('내보낼 사육팁이 없어요'); return; }
+  var out = [];
+  for (var i = 0; i < S.tips.length; i++) {
+    var t = S.tips[i], ph = [];
+    for (var k = 0; k < (t.photos || []).length; k++) { var p = t.photos[k], d = await phGet(p.id); if (d) ph.push({ id: p.id, thumb: p.thumb, data: d }); }
+    out.push({ id: t.id, title: t.title, tags: t.tags || [], body: t.body || '', link: t.link || '', createdAt: t.createdAt, updatedAt: t.updatedAt, photos: ph });
+  }
+  var bytes = new TextEncoder().encode(JSON.stringify({ app: 'staglog-tips', v: 1, tips: out }));
+  var ok = await saveFile('staglog-tips.json', bytes, 'application/json');
+  if (ok) toast('사육팁 ' + out.length + '개를 내보냈어요');
+}
 
 var phLP = false, phTimer = 0, phSX = 0, phSY = 0;
 function phConsumeLP() { var r = phLP; phLP = false; return r; }
