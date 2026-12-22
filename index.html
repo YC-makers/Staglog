@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.56', APP_DATE = '2026-12-21';
+const APP_VERSION = 'v1.58', APP_DATE = '2026-12-21';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -3023,6 +3023,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.58', '2026-12-22', '분양서 버튼 위치', ['‘분양서 만들기’ 버튼을 ‘라벨 만들기’ 옆에 나란히 두었어요.']],
+  ['v1.57', '2026-12-22', '분양서 체중 그래프', ['분양서의 병별 체중 막대그래프 위에 꺾은선을 겹쳐 표시해요. 체중 변화 흐름이 한눈에 보여요.']],
   ['v1.56', '2026-12-22', '분양서 분양 정보 항상 표시', ['분양자·분양일·분양받는 분이 비어 있어도 ‘분양 정보’ 칸이 항상 나와요. 빈 칸은 밑줄로 남고, ✎ 수정에서 채울 수 있어요.']],
   ['v1.55', '2026-12-22', '톱밥·균사 종류 직접 입력', ['병 투입 창과 분양 전 기록에서 톱밥·균사 종류를 직접 적을 수 있어요(예: 톱밥(C3), 균사(칸타케)). 자재 목록에서 고르는 것도 그대로 돼요.', '입력한 종류는 병 투입 목록, 분양 라벨(QR) 글, 분양서, 엑셀 내보내기에 그대로 표기돼요.']],
   ['v1.54', '2026-12-21', '분양서 분양자 표기 정리', ['분양서에서 ‘전 사육자’ 줄을 없애고 ‘분양자’ 하나로 표기해요(분양자·분양일, 분양받는 분).']],
@@ -3863,7 +3865,7 @@ function lb412Save() {
 }
 function lb412Btn(kind, r) {
   if (statusOf(r) !== 'rearing') return '';
-  return '<div style="margin:10px 0 0"><button type="button" class="btn" data-act="lb412" data-k="' + kind + '" data-id="' + esc(r.id) + '">🏷 라벨 만들기</button></div>';
+  return '<div style="display:inline-block;margin:10px 8px 0 0;vertical-align:top"><button type="button" class="btn" data-act="lb412" data-k="' + kind + '" data-id="' + esc(r.id) + '">🏷 라벨 만들기</button></div>';
 }
 
 /* ---------- v1.47: 엑셀 입력 양식 내보내기 / 엑셀에서 불러오기 ---------- */
@@ -4475,11 +4477,22 @@ function bkSecBottle(D) {
     var wt = rows.map(function (b) { return parseFloat(b.g); }), ok = wt.filter(function (v) { return v > 0; });
     if (ok.length >= 2) {
       var mx = Math.max.apply(null, ok), bh = 130, top = yy + 46, n = rows.length, g = 16, bw = (w - 20 - g * (n - 1)) / n;
+      var pts = [];
       rows.forEach(function (b, i) {
         var v = wt[i]; if (!(v > 0)) return;
         var h = Math.max(6, v / mx * bh), bx = x + 10 + i * (bw + g);
-        c.save(); bkRR(c, bx, top + bh - h, bw, h + 8, 8); c.clip(); c.fillStyle = '#79b58f'; c.fillRect(bx, top + bh - h, bw, h); c.restore();
-        bkT(c, b.g + 'g', bx + bw / 2, top + bh - h - 28, 21, BKC.g, 'bold', 'center', bw + g - 4);
+        c.save(); bkRR(c, bx, top + bh - h, bw, h + 8, 8); c.clip(); c.fillStyle = '#b4d8c2'; c.fillRect(bx, top + bh - h, bw, h); c.restore();
+        pts.push([bx + bw / 2, top + bh - h, b.g]);
+      });
+      /* 막대 위에 꺾은선을 겹쳐 그려요 */
+      if (pts.length >= 2) {
+        c.save(); c.strokeStyle = BKC.g; c.lineWidth = 3.5; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath();
+        pts.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.stroke(); c.restore();
+      }
+      pts.forEach(function (p) {
+        c.beginPath(); c.arc(p[0], p[1], 7, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = BKC.g; c.stroke();
+        c.font = bkFont('bold', 21); c.textAlign = 'center'; c.textBaseline = 'top'; c.lineWidth = 5; c.strokeStyle = '#ffffff'; c.lineJoin = 'round';
+        c.strokeText(p[2] + 'g', p[0], p[1] - 34); c.fillStyle = BKC.g; c.fillText(p[2] + 'g', p[0], p[1] - 34);
       });
       bkT(c, '병별 체중 변화 (1병 → ' + n + '병)', x + w / 2, top + bh + 10, 20, BKC.mut, '', 'center');
       return top + bh + 40 - y;
@@ -4570,7 +4583,7 @@ function bkBuild(k, r) {
 /* --- 화면 --- */
 function bkBtn(kind, r) {
   var s = statusOf(r); if (s === 'dead') return '';
-  return '<div style="margin:10px 0 0"><button type="button" class="btn" data-act="bunyang" data-k="' + kind + '" data-id="' + esc(r.id) + '">📄 분양서 만들기</button></div>';
+  return '<div style="display:inline-block;margin:10px 8px 0 0;vertical-align:top"><button type="button" class="btn" data-act="bunyang" data-k="' + kind + '" data-id="' + esc(r.id) + '">📄 분양서 만들기</button></div>';
 }
 function bkFld(label, key, val, ph, type) {
   return '<label style="display:block;margin:0 0 6px"><span style="font-size:11px;color:var(--muted)">' + label + '</span><input type="' + (type || 'text') + '" data-bkf="' + key + '" autocomplete="off" value="' + esc(val == null ? '' : val) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>';
