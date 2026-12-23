@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.60', APP_DATE = '2026-12-21';
+const APP_VERSION = 'v1.62', APP_DATE = '2026-12-23';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -1348,6 +1348,14 @@ function persist(kind, obj) {
   scheduleListing();
 }
 function removeDoc(kind, id) {
+  try {
+    const gone = S[kind].find((x) => x.id === id);
+    if (gone && (kind === 'parents' || kind === 'larvae')) {
+      const pids = (gone.photos || []).map((p) => p.id);
+      ((gone.bk && gone.bk.sibs) || []).forEach((s) => { if (s.photo) pids.push(s.photo.id); });
+      pids.forEach((pid) => { photoCache.delete(pid); phDel(pid); });
+    }
+  } catch (e) { /* ignore */ }
   S[kind] = S[kind].filter((x) => x.id !== id);
   if (S.mode === 'db') queue(kind + '/' + id, () => BASE.collection(kind).doc(id).delete());
   else saveLocal();
@@ -1611,7 +1619,8 @@ function banners() {
   else if (S.slow) h += note('서버 응답이 느려요. 지금 보이는 기록이 최신이 아닐 수 있어요.');
   if (S.mode === 'local' && (S.parents.length || S.larvae.length || S.supplies.length)) {
     const lb = getLB(), dd = lb ? daysSince(lb) : null;
-    if ((!lb || dd >= 30) && !bkHidden()) h += note(lb ? '마지막 백업이 ' + dd + '일 전이에요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.' : '아직 백업하지 않았어요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.', '<button class="btn" type="button" data-act="dlg" data-type="data">백업하기</button><button class="btn" type="button" data-act="bkno">7일간 닫기</button>');
+    if ((!lb || dd >= 7) && !bkHidden()) h += note(lb ? '마지막 백업이 ' + dd + '일 전이에요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.' : '아직 백업하지 않았어요. 폰을 바꾸거나 브라우저 데이터를 지우면 기록이 사라져요.', '<button class="btn" type="button" data-act="dlg" data-type="data">백업하기</button><button class="btn" type="button" data-act="bkno">7일간 닫기</button>');
+    else if (lb) h += '<p class="hint" style="margin:6px 0 0;text-align:right">마지막 백업 ' + (dd === 0 ? '오늘' : dd + '일 전') + '</p>';
   }
   if (a2hsAvail()) h += note('홈 화면에 추가하면 앱처럼 바로 열려요.', '<button class="btn" type="button" data-act="dlg" data-type="a2hs">추가 방법</button><button class="btn" type="button" data-act="a2hsno">닫기</button>');
   if (S.parents.concat(S.larvae).some((x) => x.example)) {
@@ -1779,7 +1788,7 @@ function viewLarva0(id) {
   if (!l) return notFound('larvae');
   const did = l.id, ws = sortedW(l), di = dueInfo(l);
   const mom = byId(S.parents, l.motherId), dad = byId(S.parents, l.fatherId);
-  const link = (p, raw) => (p ? '<a href="#parent-' + enc(p.id) + '">' + esc(p.id) + '</a>' : esc(raw));
+  const link = (p, raw) => (p ? '<a href="#parent-' + enc(p.id) + '">' + esc(p.id) + '</a>' : (raw ? esc(raw) + ' <span class="muted">(기록 없음)</span>' : ''));
   const sub = [];
   if (l.eclosionDate) sub.push(dayAfter('우화', l.eclosionDate));
   else if (l.pupaDate) sub.push(dayAfter('용화', l.pupaDate));
@@ -2026,6 +2035,7 @@ function dlgHTML(d) {
     return '<form data-form="none"><div id="photoBox" class="hint" style="text-align:center">사진을 불러오는 중…</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button>' +
       '<button type="button" class="btn dng" data-act="dlg" data-type="confirm" data-what="photo" data-k="' + esc(d.k) + '" data-id="' + esc(d.id) + '" data-pid="' + esc(d.pid) + '">삭제</button></div></form>';
   }
+  if (t === 'photos') return photosDlgHTML();
   if (t === 'data') {
     const lb = getLB();
     return '<form data-form="none"><h2>데이터 관리</h2>' +
@@ -2035,6 +2045,7 @@ function dlgHTML(d) {
       '<button type="button" class="btn" data-act="restorepick">백업 파일에서 복원</button>' +
       '<button type="button" class="btn" data-act="export">엑셀로 내보내기 (보기용)</button>' +
       '<button type="button" class="btn" data-act="xltemplate">엑셀 입력 양식 내려받기 (대량 입력용)</button>' +
+      '<button type="button" class="btn" data-act="photomgr">사진 용량 점검 · 정리</button>' +
       '<button type="button" class="btn" data-act="xlpick">엑셀에서 불러오기</button>' + (isStandalone() ? '' : '<button type="button" class="btn" data-act="dlg" data-type="a2hs">홈 화면에 추가</button>') + '</div>' +
       '<p class="hint">앱 버전 ' + APP_VERSION + ' (' + APP_DATE + ')</p><p class="hint">마지막 백업: ' + (lb ? esc(lb) : '없음') + '</p>' +
       '<p class="hint">브라우저의 사이트 데이터를 지우거나 폰을 바꾸면 기록이 사라져요. 백업 파일은 메일이나 클라우드에 따로 보관해 두세요. 엑셀 파일은 복원에 쓸 수 없어요.</p>' +
@@ -2242,7 +2253,7 @@ function mandFields(kind, r) {
   else calc = '<small>' + (len > 0 ? '좌·우 악폭을 모두 입력하면' : '전체 길이와 좌·우 악폭을 입력하면') + ' 비율이 자동으로 계산돼요.</small>';
   return fld('악폭 좌 (mm)', num('mandL', r.mandL)) + fld('악폭 우 (mm)', num('mandR', r.mandR)) + '<div class="calc"><span>악폭 비율</span>' + calc + '</div>';
 }
-const idLink = (id) => (!id ? '<span class="muted">미상</span>' : byId(S.parents, id) ? '<a class="mono" href="#parent-' + enc(byId(S.parents, id).id) + '">' + esc(id) + '</a>' : '<span class="mono">' + esc(id) + '</span>');
+const idLink = (id) => (!id ? '<span class="muted">미상</span>' : byId(S.parents, id) ? '<a class="mono" href="#parent-' + enc(byId(S.parents, id).id) + '">' + esc(id) + '</a>' : '<span class="mono">' + esc(id) + '</span> <span class="muted">(기록 없음)</span>');
 function miniRow(href, id, txt, badge, extra) {
   return '<a class="row" href="' + href + '"><div class="r1"><span class="tag">' + esc(id) + '</span>' + (extra || '') + '</div><div class="rw">' + (badge || '') + '</div><div class="r2">' + txt + '</div></a>';
 }
@@ -2376,6 +2387,7 @@ function submitForm(form) {
     const kind = f.kind || ((myc || mycT) ? 'mycelium' : (sup || sawT) ? 'sawdust' : '');
     const exOld = sub ? (byId(S.larvae, form.dataset.id).mats || []).find((x) => x.id === sub) : null;
     if (exOld) stkGive(exOld.ded);
+    { const lv0 = byId(S.larvae, form.dataset.id); if (lv0 && lv0.hatchDate && f.date && f.date < lv0.hatchDate) return err('투입일이 부화일(' + lv0.hatchDate + ')보다 빨라요.'); }
     const use = stkMatUse(f, sup, myc, (f.size || '').trim());
     const rec = { date: f.date, stage: f.stage || '', size: (f.size || '').trim(), kind: kind, matId: sup ? sup.id : '', mat: sawT || (sup ? sup.name : ''), myceliumId: myc ? myc.id : '', mycelium: mycT || (myc ? myc.name : ''), note: (f.note || '').trim(), memo: memo, ded: use.ded, useG: use.useG, useM: use.useM };
     mutate('larvae', form.dataset.id, (o) => { o.mats = o.mats || []; const ex = sub ? o.mats.find((x) => x.id === sub) : null; if (ex) { Object.assign(ex, rec); delete ex.g; } else o.mats.push(Object.assign({ id: rid() }, rec)); if (!Number.isNaN(gn) && gn > 0) upsertW(o, f.date, rec.stage, gn); });
@@ -2518,6 +2530,9 @@ document.addEventListener('click', (e) => {
   else if (a === 'bkaddsib') bkAddSib();
   else if (a === 'bkdelsib') bkDelSib(t);
   else if (a === 'bksave') bkSave();
+  else if (a === 'photomgr') phmOpen();
+  else if (a === 'phclean') phmClean();
+  else if (a === 'phshrink') phmShrink();
   else if (a === 'tipexport') tipExport();
   else if (a === 'lbsize' || a === 'lbpreset') lbSizeApply(t);
   else if (a === 'lb412reset') lb412Reset();
@@ -2628,6 +2643,69 @@ async function boot() {
 }
 if (window.__TEST) { window.__TEST_API = { S: S, lineageOf: lineageOf, pedHTML: pedHTML, lineChart: lineChart, genLarvaIds: genLarvaIds, stripOwn: stripOwn, larvaStage: larvaStage, dueInfo: dueInfo, listItem: listItem, friendCode: friendCode, viewLarva: viewLarva, viewParent: viewParent, viewFriends: viewFriends, viewSupplies: viewSupplies, dlgHTML: dlgHTML, viewHome: viewHome, mandOf: mandOf, pairStats: pairStats, matchQ: matchQ, larvaListHTML: larvaListHTML, parentListHTML: parentListHTML, buildSheets: buildSheets, peClean: peClean, peParseCode: peParseCode, peMakeCode: peMakeCode, peDlgHTML: peDlgHTML, normLabel: normLabel, parseLabelJSON: parseLabelJSON, normDate: normDate, labelPrompt: labelPrompt, lbDlgHTML: lbDlgHTML, applyLabel: applyLabel, lbSyncDOM: lbSyncDOM, backupData: backupData, applyRestore: applyRestore, parseBackup: parseBackup, phGet: phGet, phSet: phSet, loadLocal: loadLocal, flushSave: flushSave, makeXlsx: makeXlsx, viewLarvaeList: viewLarvaeList, viewParentsList: viewParentsList }; return; }
 boot();
+// v1.62 사진 용량 점검: 전체 용량·큰 사진 목록·쓰이지 않는 사진 정리·큰 사진 줄이기
+var phmState = { items: [], busy: false };
+function phmRefIds() {
+  var m = {};
+  var add = function (id, who) { if (id) m[id] = who; };
+  S.parents.concat(S.larvae).forEach(function (r) {
+    (r.photos || []).forEach(function (p) { add(p.id, r.id); });
+    ((r.bk && r.bk.sibs) || []).forEach(function (s) { if (s.photo) add(s.photo.id, r.id + ' 분양서'); });
+  });
+  (S.tips || []).forEach(function (t) { (t.photos || []).forEach(function (p) { add(p.id, '팁 ' + (t.title || '')); }); });
+  return m;
+}
+async function phmAll() {
+  if (useLS) { var m = lsPhotos(); return Object.keys(m).map(function (k) { return { id: k, len: String(m[k] || '').length }; }); }
+  var keys = await idbRun('photos', 'readonly', function (s) { return s.getAllKeys(); });
+  var vals = await idbRun('photos', 'readonly', function (s) { return s.getAll(); });
+  return keys.map(function (k, i) { return { id: String(k), len: String(vals[i] || '').length }; });
+}
+var phmKB = function (len) { return Math.round(len * 0.75 / 1024); };
+var phmMB = function (len) { return (len * 0.75 / 1048576).toFixed(1); };
+function photosDlgHTML() {
+  return '<form data-form="none"><h2>사진 용량 점검</h2><div id="phm-body" class="hint" style="margin:0">계산 중이에요…</div>' +
+    '<div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
+}
+async function phmScan() {
+  var box = document.getElementById('phm-body'); if (!box) return;
+  try {
+    var all = await phmAll(), refs = phmRefIds(), total = 0, orphan = [], big = [];
+    all.forEach(function (a) { total += a.len; a.who = refs[a.id] || ''; if (!a.who) orphan.push(a); if (a.len * 0.75 > 150 * 1024) big.push(a); });
+    phmState.items = all;
+    var orphLen = orphan.reduce(function (s, a) { return s + a.len; }, 0), bigLen = big.reduce(function (s, a) { return s + a.len; }, 0);
+    var top = all.slice().sort(function (a, b) { return b.len - a.len; }).slice(0, 8);
+    var h = '<p style="margin:0 0 8px;color:var(--fg)"><b>사진 ' + all.length + '장 · 약 ' + phmMB(total) + 'MB</b> 쓰고 있어요.</p>';
+    if (top.length) h += '<div style="margin:0 0 10px">큰 사진 순서<br>' + top.map(function (a) { return esc(a.who || '쓰이지 않음') + ' · ' + phmKB(a.len) + 'KB'; }).join('<br>') + '</div>';
+    h += '<div style="display:grid;gap:8px;margin:10px 0">';
+    h += orphan.length ? '<button type="button" class="btn pri" data-act="phclean">쓰이지 않는 사진 ' + orphan.length + '장 지우기 (' + phmMB(orphLen) + 'MB)</button>' : '<div class="muted">쓰이지 않는 사진은 없어요.</div>';
+    h += big.length ? '<button type="button" class="btn" data-act="phshrink">150KB 넘는 사진 ' + big.length + '장 줄이기 (' + phmMB(bigLen) + 'MB)</button>' : '<div class="muted">줄일 만큼 큰 사진은 없어요.</div>';
+    h += '</div><p class="hint" style="margin:0">줄여도 화면에서 보이는 크기엔 거의 차이가 없어요. 백업 파일 크기도 같이 줄어요.</p>';
+    box.innerHTML = h;
+  } catch (e) { box.textContent = '사진 정보를 읽지 못했어요.'; }
+}
+function phmOpen() { openDlg({ type: 'photos' }); setTimeout(phmScan, 60); }
+async function phmClean() {
+  var refs = phmRefIds(), n = 0;
+  (phmState.items || []).forEach(function (a) { if (!refs[a.id]) { photoCache.delete(a.id); phDel(a.id); n++; } });
+  toast(n + '장을 지웠어요'); setTimeout(phmScan, 400);
+}
+async function phmShrink() {
+  if (phmState.busy) return; phmState.busy = true;
+  var btn = document.querySelector('[data-act="phshrink"]'); if (btn) btn.disabled = true;
+  var n = 0, saved = 0;
+  var list = (phmState.items || []).filter(function (a) { return a.len * 0.75 > 150 * 1024; });
+  for (var i = 0; i < list.length; i++) {
+    try {
+      var d = await phGet(list[i].id); if (!d || typeof d !== 'string') continue;
+      var im = await new Promise(function (res, rej) { var x = new Image(); x.onload = function () { res(x); }; x.onerror = rej; x.src = d; });
+      var nd = shrink(im, 800, 0.6);
+      if (nd.length < d.length * 0.9) { await phSet(list[i].id, nd); photoCache.delete(list[i].id); saved += d.length - nd.length; n++; }
+    } catch (e) { /* skip */ }
+  }
+  phmState.busy = false; toast(n + '장 줄여서 ' + phmMB(saved) + 'MB 아꼈어요'); setTimeout(phmScan, 300);
+}
+
 /* ---------- 사육 현황(분양·폐사 제외), main 개체, 산란 합계, 년·월만 날짜 ---------- */
 function nRear(arr) { return arr.filter((r) => statusOf(r) === 'rearing').length; }
 function isMain(r) { return !!r.main && statusOf(r) === 'rearing'; }
@@ -3025,6 +3103,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.62', '2026-12-23', '관리 편의 개선', ['데이터 관리에 ‘사진 용량 점검 · 정리’를 넣었어요. 사진 용량, 큰 사진 순서, 쓰이지 않는 사진 지우기, 큰 사진 줄이기를 할 수 있어요.', '백업 알림을 7일마다로 바꾸고, 홈에 마지막 백업일을 보여 줘요.', '병 투입일이 부화일보다 빠르면 저장할 때 알려 줘요. 엑셀로 불러올 때도 부화·용화·우화일 순서가 안 맞으면 경고해요.', '기록에 없는 부모 번호 옆에 ‘(기록 없음)’을 표시해요.']],
+  ['v1.61', '2026-12-23', '삭제 시 사진 정리', ['유충·종충을 삭제하면 그 개체의 사진과 분양서 동배 사진도 함께 지워져서, 폰 저장 공간이 쓸데없이 차지되지 않아요.']],
   ['v1.60', '2026-12-22', '기본 사육팁 6개 포함', ['앱에 기본 사육팁 6개(넓사·왕사 예상 환원표, 유충 구별법, 유충·균사 사육 온도, 누대 F의 개념)를 넣었어요. 처음 열면 사육팁 탭에 들어와요.']],
   ['v1.59', '2026-12-22', '기본 사육팁·내보내기', ['사육팁 탭 아래 ‘사육팁 내보내기’로 올려 둔 팁(사진 포함)을 파일 하나로 저장할 수 있어요.', '앱에 기본 사육팁을 넣을 수 있게 했어요. 기본 팁은 처음 열 때 한 번만 사육팁에 들어오고, 지워도 다시 생기지 않아요.']],
   ['v1.58', '2026-12-22', '분양서 버튼 위치', ['‘분양서 만들기’ 버튼을 ‘라벨 만들기’ 옆에 나란히 두었어요.']],
@@ -4054,6 +4134,7 @@ function xlPlan(sheets) {
   // 참조 확인
   var knownP = function (i) { return !i || !!byId(S.parents, i) || plan.parents.some(function (p) { return p.rec.id === i; }); };
   plan.parents.forEach(function (p) { ['sireId', 'damId'].forEach(function (f) { if (p.rec[f] && !knownP(p.rec[f])) W(p.sheet, p.row, (p.rec.id || p.row + '행') + ': ' + (f === 'sireId' ? '아비' : '어미') + ' ' + p.rec[f] + ' 은(는) 아직 없는 번호예요(그대로 적어 둬요)'); }); });
+  plan.larvae.forEach(function (p) { var r = p.rec, h = r.hatchDate, u = r.pupaDate, e = r.eclosionDate; if ((h && u && u < h) || (u && e && e < u) || (h && e && e < h)) W(p.sheet, p.row, (r.id || p.row + '행') + ': 부화·용화·우화일 순서가 맞지 않아요(그대로 넣었어요. 확인해 보세요)'); });
   plan.larvae.forEach(function (p) { ['motherId', 'fatherId'].forEach(function (f) { if (p.rec[f] && !knownP(p.rec[f])) W(p.sheet, p.row, (p.rec.id || p.row + '행') + ': ' + (f === 'motherId' ? '어미' : '아비') + ' ' + p.rec[f] + ' 은(는) 아직 없는 번호예요(그대로 적어 둬요)'); }); });
   var knownL = function (i) { return !!byId(S.larvae, i) || plan.larvae.some(function (p) { return p.rec.id === i; }); };
   plan.weights = plan.weights.filter(function (w) { if (knownL(w.id)) return true; plan.issues.push({ lv: 'err', sheet: w.sheet, row: w.row, msg: w.id + ' 유충을 찾지 못해 체중을 건너뛰었어요' }); plan.skipped++; return false; });
