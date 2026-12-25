@@ -408,7 +408,7 @@ textarea { min-height: 96px; resize: vertical; }
 
 const WARN_DAYS = 60;
 const STAGES = ['1령', '2령', '3령', '전용'];
-const SPECIES0 = ['넓적사슴벌레', '톱사슴벌레', '왕사슴벌레 극태', '왕사슴벌레 체장', '왕사슴벌레 순혈', '애사슴벌레', '참사슴벌레', '걍사슴벌레', '장수풍뎅이'];
+const SPECIES0 = ['왕사슴벌레(순혈)', '왕사슴벌레(극태)', '왕사슴벌레(체장)', '넓적사슴벌레', '넓적사슴벌레(단치)', '걍사슴벌레', '톱사슴벌레', '참사슴벌레', '애사슴벌레', '장수풍뎅이'];
 const STG_VAR = { '미측정': '--st-0', '1령': '--st-1', '2령': '--st-2', '3령': '--st-3', '전용': '--st-3', '용': '--st-p', '성충': '--st-a' };
 const SEX = { M: '♂', F: '♀', '': '' };
 const STATUS = { rearing: '사육중', given: '분양 완료', dead: '젤리별 (폐사)' };
@@ -478,7 +478,7 @@ const childrenOf = (p) => S.larvae.filter((l) => refIs(l.motherId, p) || refIs(l
 const kidParents = (p) => S.parents.filter((x) => refIs(x.sireId, p) || refIs(x.damId, p));
 function speciesList() {
   const set = new Set(SPECIES0.concat((S.speciesPref && S.speciesPref.custom) || []));
-  S.parents.concat(S.larvae).forEach((x) => x.species && set.add(x.species));
+  S.parents.concat(S.larvae).forEach((x) => x.species && x.species !== '왕사슴벌레' && set.add(x.species));
   return Array.from(set);
 }
 function nextParentId() {
@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.65', APP_DATE = '2026-12-25';
+const APP_VERSION = 'v1.67', APP_DATE = '2026-12-25';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -673,8 +673,9 @@ function normStage(v) {
 function normSpecies(v) {
   const s = String(v || '').trim();
   if (!s) return '';
-  const list = speciesList(), ns = s.replace(/\s/g, '');
-  const hit = list.find((x) => x.replace(/\s/g, '') === ns);
+  const sq = (x) => String(x).replace(/[\s()（）]/g, '');
+  const list = speciesList(), ns = sq(s);
+  const hit = list.find((x) => sq(x) === ns);
   return hit || s;
 }
 function guessKind(k, id) {
@@ -1597,7 +1598,7 @@ function renderChrome() {
   sy.className = cls;
   sy.lastElementChild.textContent = txt;
   const fab = $('#fab');
-  const label = { larvae: '＋ 유충 추가', parents: '＋ 종충 추가', supplies: '＋ 자재 추가', tips: '＋ 사육팁 추가' }[v];
+  const label = { larvae: '＋ 유충 추가', parents: '＋ 개체 추가', supplies: '＋ 자재 추가', tips: '＋ 사육팁 추가' }[v];
   fab.hidden = !(label && S.mode !== 'wait');
   fab.textContent = label || '';
 }
@@ -1763,7 +1764,7 @@ function parentListHTML() {
   const q = S.q.trim(), searching = q !== '';
   if (!S.parents.length && !(searching && S.larvae.length)) {
     if (!synced()) return loading();
-    return '<div class="empty"><h3>아직 종충 기록이 없어요</h3><p>구입일, 입수 출처, 크기, 우화일을 관리번호와 함께 남겨 두세요.</p><button class="btn pri" type="button" data-act="add">종충 추가</button></div>';
+    return '<div class="empty"><h3>아직 종충 기록이 없어요</h3><p>구입일, 입수 출처, 크기, 우화일을 관리번호와 함께 남겨 두세요.</p><button class="btn pri" type="button" data-act="add">개체 추가</button></div>';
   }
   if (searching) return searchHTML(q, S.larvae.filter((l) => matchQ(l, q)).sort(cmpId), S.parents.filter((p) => matchQ(p, q)).sort(cmpId), 'parents');
   const items = S.parents.slice().sort(cmpMain).filter((p) => (S.pstChip === 'all' ? statusOf(p) !== 'given' : statusOf(p) === S.pstChip) && (S.pchip === 'all' || p.sex === S.pchip));
@@ -1976,7 +1977,7 @@ function dlgHTML(d) {
       spChips() + '<label class="chk"><input type="checkbox" id="f-wild" name="wild"> 채집한 유충 (WF0)</label><div id="wildfld" class="two" hidden><label><span>채집지</span><input id="f-cplace" name="catchPlace" type="text" autocomplete="off" placeholder="채집 유충일 때"></label><label><span>채집일 <button type="button" class="mini dm" data-act="dmode" data-target="f-cdate">월만</button></span><input id="f-cdate" name="catchDate" type="date"></label></div><p class="hint" id="idprev">관리번호 <b class="mono">' + esc(ids[0]) + '</b> 부터 부여돼요</p>' + err + acts('추가') + '</form>';
   }
   if (t === 'newParent') {
-    return '<form data-form="newParent"><h2>종충 추가</h2><div class="two"><label><span>관리번호</span><input id="f-id" name="id" type="text" value="' + esc(nextParentId()) + '" autocapitalize="characters" autocomplete="off" required></label>' +
+    return '<form data-form="newParent"><h2>개체 추가</h2><div class="two"><label><span>관리번호</span><input id="f-id" name="id" type="text" value="' + esc(nextParentId()) + '" autocapitalize="characters" autocomplete="off" required></label>' +
       '<label><span>성별</span><select id="f-sex" name="sex" required><option value="" disabled selected>선택</option><option value="M">♂ 수컷</option><option value="F">♀ 암컷</option></select></label></div>' +
       '<label><span>종</span><input id="f-species" name="species" type="text" list="sp-list" autocomplete="off"></label><datalist id="sp-list">' + speciesList().map((s) => '<option value="' + esc(s) + '">').join('') + '</datalist>' +
       spChips() + '<div class="two"><label><span>크기 (mm)</span><input id="f-size" name="size" type="number" inputmode="decimal" step="0.1" min="0"></label><label><span>우화일 <button type="button" class="mini dm" data-act="dmode" data-target="f-eclo">월만</button></span><input id="f-eclo" name="eclosionDate" type="date"></label></div>' +
@@ -2309,7 +2310,7 @@ function viewHome() {
   if (!synced()) return banners() + loading();
   if (!S.parents.length && !S.larvae.length) {
     return banners() + '<div class="empty"><h3>StagLog에 오신 걸 환영해요</h3><p>종충을 먼저 등록하고, 후손 유충을 관리번호로 이어서 기록해 보세요.<br>기록이 쌓이면 이곳에 사육 현황과 혈통별 발현이 정리돼요.</p>' +
-      '<div class="act2" style="max-width:360px;margin:16px auto 0"><button type="button" class="btn pri" data-act="dlg" data-type="newParent">종충 추가</button><button type="button" class="btn" data-act="dlg" data-type="newLarva">유충 추가</button></div><div style="max-width:360px;margin:10px auto 0"><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="scan">라벨 사진으로 입력</button><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="restorepick">백업 파일에서 복원 (폰을 바꿨다면)</button></div></div>';
+      '<div class="act2" style="max-width:360px;margin:16px auto 0"><button type="button" class="btn pri" data-act="dlg" data-type="newParent">개체 추가</button><button type="button" class="btn" data-act="dlg" data-type="newLarva">유충 추가</button></div><div style="max-width:360px;margin:10px auto 0"><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="scan">라벨 사진으로 입력</button><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="restorepick">백업 파일에서 복원 (폰을 바꿨다면)</button></div></div>';
   }
   const st = (r, k) => statusOf(r) === k;
   const rearing = S.larvae.filter((l) => st(l, 'rearing'));
@@ -2318,7 +2319,7 @@ function viewHome() {
   const givenL = S.larvae.filter((l) => st(l, 'given')), givenP = S.parents.filter((p) => st(p, 'given'));
   const males = S.parents.filter((p) => p.sex === 'M' && st(p, 'rearing')).length, females = S.parents.filter((p) => p.sex === 'F' && st(p, 'rearing')).length;
   const weigh = weighList();
-  let h = banners() + '<input id="hq" type="search" inputmode="search" autocomplete="off" placeholder="관리번호·종 검색 (예: P-002, 002)" value="' + esc(S.q) + '" aria-label="관리번호 검색"><div id="hres">' + homeRes() + '</div>' + '<div id="hdash"' + (S.q.trim() ? ' hidden' : '') + '><div class="act2" style="margin-top:4px"><button type="button" class="btn pri" data-act="dlg" data-type="newLarva">＋ 유충 추가</button><button type="button" class="btn" data-act="dlg" data-type="newParent">＋ 종충 추가</button></div><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="scan">라벨 사진으로 입력</button>';
+  let h = banners() + '<input id="hq" type="search" inputmode="search" autocomplete="off" placeholder="관리번호·종 검색 (예: P-002, 002)" value="' + esc(S.q) + '" aria-label="관리번호 검색"><div id="hres">' + homeRes() + '</div>' + '<div id="hdash"' + (S.q.trim() ? ' hidden' : '') + '><div class="act2" style="margin-top:4px"><button type="button" class="btn pri" data-act="dlg" data-type="newLarva">＋ 유충 추가</button><button type="button" class="btn" data-act="dlg" data-type="newParent">＋ 개체 추가</button></div><button type="button" class="btn" style="width:100%;margin-top:10px;min-height:48px" data-act="scan">라벨 사진으로 입력</button>';
 
   h += '<section class="sec"><h2>사육중 유충 성장 단계</h2>' + stageBars(rearing) + '</section>';
   const sp = new Map();
@@ -2865,13 +2866,15 @@ function spAct(a) {
   else if (a === 'spcancel') { spMode = ''; spVal = ''; spRefresh(); }
 }
 function spConsumeLP() { const r = spLP; spLP = false; return r; }
+function spLongPress(b) { spLP = true; spMode = 'del'; spVal = b.dataset.v; spRefresh(); }
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest && e.target.closest('.spchip'); if (!b) return;
   spLP = false; clearTimeout(spTimer);
-  spTimer = setTimeout(() => { spLP = true; spMode = 'del'; spVal = b.dataset.v; spRefresh(); }, 600);
+  spTimer = setTimeout(() => spLongPress(b), 450);
 });
 ['pointerup', 'pointercancel', 'scroll'].forEach((ev) => document.addEventListener(ev, () => clearTimeout(spTimer), true));
-document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.spchip')) e.preventDefault(); });
+// 안드로이드는 길게 누르면 pointercancel 뒤에 contextmenu가 오기도 해서, 그때도 삭제 확인을 띄운다
+document.addEventListener('contextmenu', (e) => { const b = e.target.closest && e.target.closest('.spchip'); if (!b) return; e.preventDefault(); clearTimeout(spTimer); if (!spLP) spLongPress(b); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'sp-new') { e.preventDefault(); spSave(); } });
 
 /* ---------- QR 코드 생성기 (바이트 모드, 오류정정 L/M, 버전 1~40) — 외부 라이브러리 없음 ---------- */
@@ -3112,6 +3115,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.67', '2026-12-25', '종 삭제·표기 정리', ['종 이름을 길게 누르면 삭제 확인이 떠요. 안드로이드에서 길게 눌러도 반응하지 않던 경우를 고쳤어요. 이미 입력한 기록은 그대로예요.', '예전에 입력한 단독 ‘왕사슴벌레’가 종 목록·자동완성에 나오지 않도록 했어요(기록 자체는 그대로).']],
+  ['v1.66', '2026-12-25', '종 목록 정리·개체 추가', ['종 선택 목록을 왕사슴벌레(순혈)·(극태)·(체장), 넓적사슴벌레, 넓적사슴벌레(단치), 걍·톱·참·애사슴벌레, 장수풍뎅이 순서로 정리했어요. 맨 끝 ＋로 종을 더 추가할 수 있어요.', '예전 ‘왕사슴벌레 극태’ 같은 기록은 ‘왕사슴벌레(극태)’로 자동 바뀌어요. 종을 직접 입력해도 띄어쓰기·괄호 차이는 같은 종으로 맞춰요.', '‘종충 추가’ 버튼과 창 제목을 ‘개체 추가’로 바꿨어요.']],
   ['v1.65', '2026-12-25', '극태 입력 항목 정리', ['왕사슴벌레 극태 수컷은 체장·좌우 악폭, 암컷은 체장·두폭만 입력해요. 암컷에는 악폭 칸이 더 이상 나오지 않고, 비율은 두폭 기준으로만 계산해요.']],
   ['v1.64', '2026-12-25', '극태 수치·왕사 종 선택', ['왕사슴벌레 극태 수컷의 극태 %를 좌우 악폭 평균이 아니라 큰 쪽 악폭 ÷ 체장 × 100으로 계산해요. 이미 입력한 수컷의 %도 새 기준으로 바뀌어 보여요.', '종 선택에서 왕사슴벌레는 ‘왕사슴벌레 극태’, ‘왕사슴벌레 체장’, ‘왕사슴벌레 순혈’ 중에서 골라요. 예전에 입력한 ‘왕사슴벌레’ 기록은 그대로예요.']],
   ['v1.63', '2026-12-25', '왕사 극태 암컷 두폭', ['왕사슴벌레 극태 암컷은 악폭 대신 두폭(mm)을 입력해요. 두폭 ÷ 체장 × 100으로 두폭비(%)가 자동 계산돼 목록·상세·라벨·분양서에 표시돼요.']],
@@ -3185,7 +3190,7 @@ function histHTML() {
   return h + '</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
 }
 var TIPS = [
-  ['처음 시작', ['아래 ＋ 버튼이나 홈의 “종충 추가 / 유충 추가”로 개체를 등록해요. 관리번호는 비워 두면 자동으로 붙어요.', '많은 개체는 ⋯ 메뉴 → 백업·복원·엑셀 → “엑셀 입력 양식”으로 한꺼번에 올릴 수 있어요.', '폰 브라우저 메뉴의 “홈 화면에 추가”를 하면 앱처럼 열려요.']],
+  ['처음 시작', ['아래 ＋ 버튼이나 홈의 “개체 추가 / 유충 추가”로 개체를 등록해요. 관리번호는 비워 두면 자동으로 붙어요.', '많은 개체는 ⋯ 메뉴 → 백업·복원·엑셀 → “엑셀 입력 양식”으로 한꺼번에 올릴 수 있어요.', '폰 브라우저 메뉴의 “홈 화면에 추가”를 하면 앱처럼 열려요.']],
   ['유충 기록', ['유충 상세에서 체중을 기록해요. 체중과 병 투입을 같이 기록할 수 있고, 병은 최대 5병까지 적어요.', '병 투입을 기록할 때 령(1·2·3령), 사육통 크기, 균사/톱밥을 골라요.', '왕사슴벌레·넓적사슴벌레는 체중을 넣으면 예상 성충 체장이 나와요(3령 후기 최대 체중 기준).', '“추천 사육 온도”는 병 투입 횟수와 경과일로 정해져요.']],
   ['종충·교배', ['수컷은 우화 후 3개월, 암컷은 6개월이 지나면 “교배 가능”이 표시돼요.', '교배 → 산란 세팅 → 세팅 해체 후 산란 결과를 기록해요. 해체 전에는 산란으로 세지 않아요.', '부모를 연결하면 혈통(F 세대)이 자동으로 계산돼요.']],
   ['분양서 · 누대 개념', ['상세 화면 ‘분양서 만들기’에서 사진·혈통도·병 기록·동배 실적이 담긴 분양서 이미지를 만들어요. 항목은 ✎ 수정에서 고치고, 칩으로 숨길 수 있어요.', '동배는 같은 어미에게서 나온 개체예요. 같은 인라인 계통이라도 어미가 다르면 동배가 아니에요.', '누대(F)는 같은 최초 부모의 인라인 교배로만 올라가요. 다른 혈통과 교배(아웃라인)하면 F1부터 다시 세요.']],
@@ -3432,6 +3437,7 @@ function migBt(l) {
 }
 function migBottles() {
   var any = false;
+  try { if (migSpecies()) any = true; } catch (e) { /* ignore */ }
   S.larvae.forEach(function (l) { if (migBt(l)) any = true; });
   if (any) { try { saveLocal(); } catch (e) { /* ignore */ } }
   return any;
@@ -4351,6 +4357,16 @@ function matNo(l, ed) {
   if (!ed) return mats.length + 1;
   for (var i = 0; i < mats.length; i++) if (mats[i].id === ed.id) return i + 1;
   return mats.length + 1;
+}
+
+// v1.66 종 이름 표기 통일: '왕사슴벌레 극태' → '왕사슴벌레(극태)'
+var SPMAP = { '왕사슴벌레 극태': '왕사슴벌레(극태)', '왕사슴벌레 체장': '왕사슴벌레(체장)', '왕사슴벌레 순혈': '왕사슴벌레(순혈)' };
+function migSpecies() {
+  var any = false;
+  S.parents.concat(S.larvae).forEach(function (x) { if (x.species && SPMAP[x.species]) { x.species = SPMAP[x.species]; any = true; } });
+  var p = S.speciesPref;
+  if (p) ['custom', 'hidden'].forEach(function (k) { if (p[k] && p[k].some(function (v) { return SPMAP[v]; })) { p[k] = p[k].map(function (v) { return SPMAP[v] || v; }); any = true; } });
+  return any;
 }
 
 /* ---------- v1.53: 분양서 (개체 기록으로 자동 채움 → 수정 → 이미지 저장) ---------- */
