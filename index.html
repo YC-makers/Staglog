@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.64', APP_DATE = '2026-12-25';
+const APP_VERSION = 'v1.65', APP_DATE = '2026-12-25';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -2237,7 +2237,7 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const lenOf = (r) => r.size || r.adultSize || null;
 const isGuk = (r) => /극태/.test((r && r.species) || '');
 function mandOf(r) {
-  if (isGuk(r) && (r.sex === 'F' || r.sex === '♀')) { const h0 = parseFloat(r.headW), l0 = lenOf(r); if (h0 > 0) return { avg: h0, diff: 0, head: true, ratio: l0 > 0 ? h0 / l0 * 100 : null }; }
+  if (isGuk(r) && (r.sex === 'F' || r.sex === '♀')) { const h0 = parseFloat(r.headW), l0 = lenOf(r); return h0 > 0 ? { avg: h0, diff: 0, head: true, ratio: l0 > 0 ? h0 / l0 * 100 : null } : null; }
   const a = parseFloat(r.mandL), b = parseFloat(r.mandR);
   if (!(a > 0) || !(b > 0)) return null;
   const avg = (a + b) / 2, len = lenOf(r);
@@ -2249,8 +2249,8 @@ function mandFields(kind, r) {
   if (kind === 'larvae' && !(r.eclosionDate || r.adultSize || r.mandL || r.mandR || r.headW)) return '';
   const md = mandOf(r), len = lenOf(r);
   const num = (f, v) => inp(kind, r.id, f, 'number', v, ' inputmode="decimal" step="0.1" min="0"');
-  const fem0 = r.sex === 'F' || r.sex === '♀', legacy0 = fem0 && (r.mandL || r.mandR) && !(parseFloat(r.headW) > 0);
-  if (fem0 && !legacy0) {
+  const fem0 = r.sex === 'F' || r.sex === '♀';
+  if (fem0) {
     const h = parseFloat(r.headW);
     const c2 = md && md.head && md.ratio != null ? '<b class="num">' + fmtG(md.ratio) + '</b><span class="unit">%</span><small>두폭 ' + fmtG(h) + 'mm ÷ 체장 ' + fmtG(len) + 'mm × 100</small>' : '<small>' + (len > 0 ? '두폭을 입력하면' : '전체 길이와 두폭을 입력하면') + ' 비율이 자동으로 계산돼요.</small>';
     return fld('두폭 (mm)', num('headW', r.headW)) + '<div class="calc"><span>두폭 비율</span>' + c2 + '</div>';
@@ -2259,7 +2259,7 @@ function mandFields(kind, r) {
   if (md && md.ratio != null) calc = '<b class="num">' + fmtG(md.ratio) + '</b><span class="unit">%</span><small>큰 쪽 악폭 ' + fmtG(md.max) + 'mm (좌 ' + fmtG(parseFloat(r.mandL)) + ' · 우 ' + fmtG(parseFloat(r.mandR)) + ', 좌우 차이 ' + fmtG(md.diff) + ') ÷ 전체 길이 ' + fmtG(len) + 'mm × 100</small>';
   else if (md) calc = '<small>전체 길이를 입력하면 비율이 자동으로 계산돼요.</small>';
   else calc = '<small>' + (len > 0 ? '좌·우 악폭을 모두 입력하면' : '전체 길이와 좌·우 악폭을 입력하면') + ' 비율이 자동으로 계산돼요.</small>';
-  return (legacy0 ? fld('두폭 (mm)', num('headW', r.headW)) : '') + fld('악폭 좌 (mm)', num('mandL', r.mandL)) + fld('악폭 우 (mm)', num('mandR', r.mandR)) + '<div class="calc"><span>악폭 비율</span>' + calc + '</div>';
+  return fld('악폭 좌 (mm)', num('mandL', r.mandL)) + fld('악폭 우 (mm)', num('mandR', r.mandR)) + '<div class="calc"><span>악폭 비율</span>' + calc + '</div>';
 }
 const idLink = (id) => (!id ? '<span class="muted">미상</span>' : byId(S.parents, id) ? '<a class="mono" href="#parent-' + enc(byId(S.parents, id).id) + '">' + esc(id) + '</a>' : '<span class="mono">' + esc(id) + '</span> <span class="muted">(기록 없음)</span>');
 function miniRow(href, id, txt, badge, extra) {
@@ -3112,6 +3112,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.65', '2026-12-25', '극태 입력 항목 정리', ['왕사슴벌레 극태 수컷은 체장·좌우 악폭, 암컷은 체장·두폭만 입력해요. 암컷에는 악폭 칸이 더 이상 나오지 않고, 비율은 두폭 기준으로만 계산해요.']],
   ['v1.64', '2026-12-25', '극태 수치·왕사 종 선택', ['왕사슴벌레 극태 수컷의 극태 %를 좌우 악폭 평균이 아니라 큰 쪽 악폭 ÷ 체장 × 100으로 계산해요. 이미 입력한 수컷의 %도 새 기준으로 바뀌어 보여요.', '종 선택에서 왕사슴벌레는 ‘왕사슴벌레 극태’, ‘왕사슴벌레 체장’, ‘왕사슴벌레 순혈’ 중에서 골라요. 예전에 입력한 ‘왕사슴벌레’ 기록은 그대로예요.']],
   ['v1.63', '2026-12-25', '왕사 극태 암컷 두폭', ['왕사슴벌레 극태 암컷은 악폭 대신 두폭(mm)을 입력해요. 두폭 ÷ 체장 × 100으로 두폭비(%)가 자동 계산돼 목록·상세·라벨·분양서에 표시돼요.']],
   ['v1.62', '2026-12-23', '관리 편의 개선', ['데이터 관리에 ‘사진 용량 점검 · 정리’를 넣었어요. 사진 용량, 큰 사진 순서, 쓰이지 않는 사진 지우기, 큰 사진 줄이기를 할 수 있어요.', '백업 알림을 7일마다로 바꾸고, 홈에 마지막 백업일을 보여 줘요.', '병 투입일이 부화일보다 빠르면 저장할 때 알려 줘요. 엑셀로 불러올 때도 부화·용화·우화일 순서가 안 맞으면 경고해요.', '기록에 없는 부모 번호 옆에 ‘(기록 없음)’을 표시해요.']],
@@ -3250,7 +3251,7 @@ menuInit();
 var isFemGuk = function (r) { return isGuk(r) && (r.sex === 'F' || r.sex === '♀'); };
 function mandTxt(r, fx) {
   var f = function (n) { return fx ? n.toFixed(1) : String(n); };
-  if (isFemGuk(r)) { var h = lbNum(r.headW); if (h) return '두폭 ' + f(h); }
+  if (isFemGuk(r)) { var h = lbNum(r.headW); return h ? '두폭 ' + f(h) : ''; }
   var a = lbNum(r.mandL), b = lbNum(r.mandR);
   if (a && b) return '악폭 ' + f(a) + '/' + f(b);
   if (a || b) return '악폭 ' + f(a || b);
@@ -4399,7 +4400,7 @@ function bkAuto(k, r) {
   var A = {
     title: [r.species || '', sx].filter(Boolean).join(' ') || '분양서', id: r.id,
     line: (bl.line || bl.wild || bl.gen != null) ? blName(bl) : '', mate: bl.mate && MATE[bl.mate] ? MATE[bl.mate] : '',
-    size: bkN(lenOf(r)), mL: bkN(r.mandL), mR: bkN(r.mandR), hd: isFemGuk(r) ? bkN(r.headW) : '', rl: isFemGuk(r) && md && md.head ? '두폭비' : '악폭비', ratio: md && md.ratio != null ? String(Math.round(md.ratio * 10) / 10) : '',
+    size: bkN(lenOf(r)), mL: isFemGuk(r) ? '' : bkN(r.mandL), mR: isFemGuk(r) ? '' : bkN(r.mandR), hd: isFemGuk(r) ? bkN(r.headW) : '', rl: isFemGuk(r) && md && md.head ? '두폭비' : '악폭비', ratio: md && md.ratio != null ? String(Math.round(md.ratio * 10) / 10) : '',
     hatch: bkDot(r.hatchDate), pupa: bkDot(r.pupaDate), eclo: bkDot(r.eclosionDate),
     note: '', breeder: bkBreeder(), buyer: r.givenTo || '', date: bkDot(r.givenDate),
     sibNote: ''
