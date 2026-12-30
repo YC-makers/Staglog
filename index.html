@@ -502,7 +502,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.68', APP_DATE = '2026-12-26';
+const APP_VERSION = 'v1.70', APP_DATE = '2026-12-30';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -533,9 +533,12 @@ let saveT = 0, saveBusy = Promise.resolve();
 function saveLocal() { clearTimeout(saveT); saveT = setTimeout(flushSave, 120); }
 function flushSave() {
   clearTimeout(saveT); saveT = 0;
-  saveBusy = saveBusy.then(() => {
+  saveBusy = saveBusy.then(async () => {
+    if (S.loadFailed) return;
+    try { await safetyBeforeSave(); } catch (e) { /* ignore */ }
     if (useLS) { localStorage.setItem(LS, JSON.stringify(bookObj())); return; }
-    return idbRun('kv', 'readwrite', (s) => s.put(bookObj(), 'book'));
+    await idbRun('kv', 'readwrite', (s) => s.put(bookObj(), 'book'));
+    if (S.saveErr) { S.saveErr = 0; const sb = document.getElementById('safebar'); if (sb) sb.remove(); }
   }).catch(wErr);
   return saveBusy;
 }
@@ -563,9 +566,12 @@ function getLB() { try { return localStorage.getItem('rearing-last-backup') || '
 function setLB(v) { try { localStorage.setItem('rearing-last-backup', v); } catch (e) { /* ignore */ } }
 async function loadLocal() {
   try { await idb(); useLS = false; } catch (e) { useLS = true; }
-  let j = null;
-  try { j = useLS ? JSON.parse(localStorage.getItem(LS) || 'null') : await idbRun('kv', 'readonly', (s) => s.get('book')); } catch (e) { j = null; }
-  if (!j && !useLS) {
+  let j = null, readFail = false;
+  for (let tr = 0; tr < 3; tr++) {
+    try { j = useLS ? JSON.parse(localStorage.getItem(LS) || 'null') : await idbRun('kv', 'readonly', (s) => s.get('book')); readFail = false; break; } catch (e) { j = null; readFail = true; await new Promise((r) => setTimeout(r, 250 * (tr + 1))); }
+  }
+  if (readFail) S.loadFailed = true;
+  if (!j && !useLS && !readFail) {
     // 이전 버전(localStorage)에 저장된 기록이 있으면 옮겨 온다
     try {
       const old = JSON.parse(localStorage.getItem(LS) || 'null');
@@ -578,6 +584,7 @@ async function loadLocal() {
       }
     } catch (e) { /* ignore */ }
   }
+  j = await safetyOnLoad(j, readFail);
   if (j) { S.parents = j.parents || []; S.larvae = j.larvae || []; S.supplies = j.supplies || []; S.tips = j.tips || []; S.speciesPref = j.speciesPref || { custom: [], hidden: [] }; }
   migBottles();
   await seedTips();
@@ -612,6 +619,8 @@ function restoreMsg() {
 async function applyRestore() {
   const o = S.pendingRestore; S.pendingRestore = null;
   if (!o) return;
+  try { await snapNow('pre-restore'); } catch (e) { /* ignore */ }
+  S.loadFailed = false; { const sb = document.getElementById('safebar'); if (sb) sb.remove(); }
   try {
     await phClear();
     for (const k of Object.keys(o.photos)) await phSet(k, o.photos[k]);
@@ -1336,7 +1345,7 @@ async function lbCamera() {
   const el = $('#lbCam'); if (el && r !== 'NotAllowedError' && r !== 'SecurityError') el.click();
 }
 
-function wErr(e) { console.error(e); toast('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'); }
+function wErr(e) { console.error(e); S.saveErr = 1; toast('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'); try { safeBar('기록을 저장하지 못했어요. 지금 백업 파일을 받아 두세요.', '백업', function () { backupData(); }); } catch (e2) { /* ignore */ } }
 function queue(key, fn) {
   const prev = Q.get(key) || Promise.resolve();
   const p = prev.then(fn).catch(wErr);
@@ -1781,7 +1790,7 @@ function weightChart(l) {
   if (ws.length < 2) return '<p class="hint">체중을 2번 이상 기록하면 변화 그래프가 나와요.</p>';
   const ref = dayNum(l.hatchDate || ws[0].date);
   return lineChart([{ name: l.id, pts: ws.map((w) => ({ x: dayNum(w.date) - ref, y: w.g, t: fmtD(w.date) + ' ' + w.stage })) }], { fx: (v) => 'D+' + v, label: l.id + ' 체중 변화' }) +
-    '<p class="hint">가로축 D+0은 ' + (l.hatchDate ? '부화일' : '첫 측정일') + '이에요.</p>';
+    '<p class="hint">가로축 D+0은 ' + (l.hatchDate ? '부화일' : '첫 측정일') + '이에요. 아래 체중 기록을 길게 누르면 날짜·령·체중을 고칠 수 있어요.</p>';
 }
 function viewLarva(id) { return foldify(viewLarva0(id)); }
 function viewLarva0(id) {
@@ -1800,7 +1809,7 @@ function viewLarva0(id) {
   if (l.origin) sub.push('받은 곳 ' + esc(l.origin.nick || '친구') + ' (' + esc(l.origin.id) + ')');
   const wRows = ws.map((w, i) => {
     const d = i ? w.g - ws[i - 1].g : null;
-    return '<li><span class="d">' + fmtD(w.date) + '</span>' + stgHTML(w.stage) + '<span class="gv"><b class="num sm">' + fmtG(w.g) + '</b><span class="unit">g</span>' + (d == null ? '' : '<small>' + (d >= 0 ? '+' : '−') + fmtG(Math.abs(d)) + '</small>') + '</span>' +
+    return '<li data-wid="' + esc(w.id) + '" data-lid="' + esc(did) + '" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none"><span class="d">' + fmtD(w.date) + '</span>' + stgHTML(w.stage) + '<span class="gv"><b class="num sm">' + fmtG(w.g) + '</b><span class="unit">g</span>' + (d == null ? '' : '<small>' + (d >= 0 ? '+' : '−') + fmtG(Math.abs(d)) + '</small>') + '</span>' +
       '<button type="button" class="x" aria-label="체중 기록 삭제" data-act="dlg" data-type="confirm" data-what="weight" data-id="' + esc(did) + '" data-sub="' + esc(w.id) + '">×</button>' + (w.memo ? '<span class="memo">' + esc(w.memo) + '</span>' : '') + '</li>';
   }).reverse().join('');
   const mats = (l.mats || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -1949,11 +1958,11 @@ function dlgHTML(d) {
   const err = '<p class="err" id="f-err"></p>';
   if (t === 'weight') {
     const l = byId(S.larvae, d.id); if (!l) return '';
-    const lw = lastW(l);
-    return '<form data-form="weight" data-id="' + esc(l.id) + '"><h2>체중 기록 ' + tagOf(l.id) + '</h2><div class="two"><label><span>날짜</span><input id="f-date" name="date" type="date" value="' + todayStr() + '" required></label>' +
-      '<label><span>령</span><select id="f-stage" name="stage">' + optsHTML(STAGES.map((s) => [s, s]), lw ? lw.stage : '1령') + '</select></label></div>' +
-      '<label><span>체중 (g)</span><input id="f-g" name="g" type="number" inputmode="decimal" step="0.1" min="0" required data-first></label>' +
-      '<label class="chk"><input type="checkbox" name="mat" value="1"> 병 투입도 함께 기록 (같은 날짜·령, 직전 병 정보 그대로)</label>' + memo + err + acts('저장') + '</form>';
+    const lw = lastW(l), ew = d.sub ? (l.weights || []).find((x) => x.id === d.sub) : null;
+    return '<form data-form="weight" data-id="' + esc(l.id) + '"' + (ew ? ' data-sub="' + esc(ew.id) + '"' : '') + '><h2>체중 기록' + (ew ? ' 수정 ' : ' ') + tagOf(l.id) + '</h2><div class="two"><label><span>날짜</span><input id="f-date" name="date" type="date" value="' + (ew ? esc(ew.date) : todayStr()) + '" required></label>' +
+      '<label><span>령</span><select id="f-stage" name="stage">' + optsHTML(STAGES.map((s) => [s, s]), ew ? ew.stage : lw ? lw.stage : '1령') + '</select></label></div>' +
+      '<label><span>체중 (g)</span><input id="f-g" name="g" type="number" inputmode="decimal" step="0.1" min="0" required data-first' + (ew ? ' value="' + esc(ew.g) + '"' : '') + '></label>' +
+      (ew ? '' : '<label class="chk"><input type="checkbox" name="mat" value="1"> 병 투입도 함께 기록 (같은 날짜·령, 직전 병 정보 그대로)</label>') + (ew ? memo.replace('autocomplete="off">', 'autocomplete="off" value="' + esc(ew.memo || '') + '">') : memo) + err + acts('저장') + '</form>';
   }
   if (t === 'mat') return matDlg(d, memo, err, acts, tagOf);
   if (t === 'jelly') {
@@ -2037,6 +2046,7 @@ function dlgHTML(d) {
       '<button type="button" class="btn dng" data-act="dlg" data-type="confirm" data-what="photo" data-k="' + esc(d.k) + '" data-id="' + esc(d.id) + '" data-pid="' + esc(d.pid) + '">삭제</button></div></form>';
   }
   if (t === 'photos') return photosDlgHTML();
+  if (t === 'snaps') return snapsDlgHTML();
   if (t === 'data') {
     const lb = getLB();
     return '<form data-form="none"><h2>데이터 관리</h2>' +
@@ -2047,6 +2057,7 @@ function dlgHTML(d) {
       '<button type="button" class="btn" data-act="export">엑셀로 내보내기 (보기용)</button>' +
       '<button type="button" class="btn" data-act="xltemplate">엑셀 입력 양식 내려받기 (대량 입력용)</button>' +
       '<button type="button" class="btn" data-act="photomgr">사진 용량 점검 · 정리</button>' +
+      '<button type="button" class="btn" data-act="snaps">자동 보관본에서 복구</button>' +
       '<button type="button" class="btn" data-act="xlpick">엑셀에서 불러오기</button>' + (isStandalone() ? '' : '<button type="button" class="btn" data-act="dlg" data-type="a2hs">홈 화면에 추가</button>') + '</div>' +
       '<p class="hint">앱 버전 ' + APP_VERSION + ' (' + APP_DATE + ')</p><p class="hint">마지막 백업: ' + (lb ? esc(lb) : '없음') + '</p>' +
       '<p class="hint">브라우저의 사이트 데이터를 지우거나 폰을 바꾸면 기록이 사라져요. 백업 파일은 메일이나 클라우드에 따로 보관해 두세요. 엑셀 파일은 복원에 쓸 수 없어요.</p>' +
@@ -2385,6 +2396,10 @@ function submitForm(form) {
   } else if (type === 'weight') {
     const g = parseFloat(f.g);
     if (!(g > 0)) return err('체중을 숫자로 입력해 주세요.');
+    if (form.dataset.sub) {
+      mutate('larvae', form.dataset.id, (o) => { (o.weights || []).forEach((x) => { if (x.id === form.dataset.sub) { x.date = f.date; x.stage = f.stage; x.g = g; x.memo = memo; } }); });
+      closeDlg(); toast('체중 기록을 고쳤어요'); return;
+    }
     mutate('larvae', form.dataset.id, (o) => {
       (o.weights = o.weights || []).push({ id: rid(), date: f.date, stage: f.stage, g: g, memo: memo });
       if (f.mat && !(o.mats || []).some((x) => x.date === f.date)) { const lm = lastBy(o.mats) || {}; (o.mats = o.mats || []).push({ id: rid(), date: f.date, stage: f.stage || '', size: lm.size || '', kind: lm.kind || '', matId: lm.matId || '', mat: lm.mat || '', myceliumId: lm.myceliumId || '', mycelium: lm.mycelium || '', note: '', memo: '' }); }
@@ -2540,6 +2555,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'bkdelsib') bkDelSib(t);
   else if (a === 'bksave') bkSave();
   else if (a === 'photomgr') phmOpen();
+  else if (a === 'snaps') snapsOpen();
+  else if (a === 'snaprest') snapRestore(t);
   else if (a === 'phclean') phmClean();
   else if (a === 'phshrink') phmShrink();
   else if (a === 'tipexport') tipExport();
@@ -2652,6 +2669,101 @@ async function boot() {
 }
 if (window.__TEST) { window.__TEST_API = { S: S, lineageOf: lineageOf, pedHTML: pedHTML, lineChart: lineChart, genLarvaIds: genLarvaIds, stripOwn: stripOwn, larvaStage: larvaStage, dueInfo: dueInfo, listItem: listItem, friendCode: friendCode, viewLarva: viewLarva, viewParent: viewParent, viewFriends: viewFriends, viewSupplies: viewSupplies, dlgHTML: dlgHTML, viewHome: viewHome, mandOf: mandOf, pairStats: pairStats, matchQ: matchQ, larvaListHTML: larvaListHTML, parentListHTML: parentListHTML, buildSheets: buildSheets, peClean: peClean, peParseCode: peParseCode, peMakeCode: peMakeCode, peDlgHTML: peDlgHTML, normLabel: normLabel, parseLabelJSON: parseLabelJSON, normDate: normDate, labelPrompt: labelPrompt, lbDlgHTML: lbDlgHTML, applyLabel: applyLabel, lbSyncDOM: lbSyncDOM, backupData: backupData, applyRestore: applyRestore, parseBackup: parseBackup, phGet: phGet, phSet: phSet, loadLocal: loadLocal, flushSave: flushSave, makeXlsx: makeXlsx, viewLarvaeList: viewLarvaeList, viewParentsList: viewParentsList }; return; }
 boot();
+// v1.70 기록 보호: 읽기 실패 시 저장 중단, 자동 보관본(스냅샷), 임시 저장분 합치기, 저장 실패 알림
+var SNAP = 'snap:';
+function snapCount(b) { return b ? (b.parents || []).length + (b.larvae || []).length : 0; }
+function safeBar(msg, label, fn) {
+  var el = document.getElementById('safebar');
+  if (!el) { el = document.createElement('div'); el.id = 'safebar'; el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#b3261e;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;font-size:14px;line-height:1.45;display:flex;gap:10px;align-items:center'; document.body.appendChild(el); }
+  el.textContent = '';
+  var sp = document.createElement('span'); sp.style.flex = '1'; sp.textContent = msg; el.appendChild(sp);
+  if (label) { var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = label; bt.style.cssText = 'background:#fff;color:#b3261e;border:0;border-radius:8px;padding:8px 12px;font-weight:700;font-size:14px'; bt.addEventListener('click', fn); el.appendChild(bt); }
+}
+async function snapPut(key, book) { await idbRun('kv', 'readwrite', function (s) { return s.put(JSON.parse(JSON.stringify(book)), key); }); }
+async function snapPrune() {
+  var keys = await idbRun('kv', 'readonly', function (s) { return s.getAllKeys(IDBKeyRange.bound(SNAP, SNAP + '\uffff')); });
+  var d = keys.filter(function (k) { return k.indexOf(SNAP + 'd:') === 0; }).sort(), x = keys.filter(function (k) { return k.indexOf(SNAP + 'x:') === 0; }).sort();
+  var del = d.slice(0, Math.max(0, d.length - 7)).concat(x.slice(0, Math.max(0, x.length - 6)));
+  for (var i = 0; i < del.length; i++) await idbRun('kv', 'readwrite', function (s) { return s.delete(del[i]); });
+}
+// 지금 저장돼 있는 기록을 따로 보관한다(label: 복원 전, 급감 직전 등)
+async function snapNow(label) {
+  if (useLS) return;
+  var cur = await idbRun('kv', 'readonly', function (s) { return s.get('book'); });
+  if (cur && snapCount(cur) + (cur.tips || []).length + (cur.supplies || []).length > 0) { await snapPut(SNAP + 'x:' + new Date().toISOString() + ':' + label, cur); await snapPrune(); }
+}
+async function safetyOnLoad(j, readFail) {
+  if (readFail) {
+    safeBar('저장된 기록을 읽지 못해서 기록 보호를 위해 저장을 멈췄어요. 새로 입력하지 말고 다시 불러와 주세요.', '다시 불러오기', function () { location.reload(); });
+    return null;
+  }
+  try {
+    if (!useLS) {
+      // 이전에 임시 저장(localStorage)에 들어간 기록이 더 최신이면 합쳐 온다
+      var ls = null; try { ls = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { ls = null; }
+      if (ls && snapCount(ls) + (ls.tips || []).length > 0 && (!j || (ls.savedAt || 0) > (j.savedAt || 0))) {
+        if (j) await snapPut(SNAP + 'x:' + new Date().toISOString() + ':pre-ls', j);
+        var m = lsPhotos(); for (var k in m) await phSet(k, m[k]);
+        await idbRun('kv', 'readwrite', function (s) { return s.put(ls, 'book'); });
+        localStorage.removeItem(LS); localStorage.removeItem(LSP);
+        S.recovered = 1; j = ls;
+      }
+      if (j && snapCount(j) > 0) {
+        var key = SNAP + 'd:' + todayStr();
+        var has = await idbRun('kv', 'readonly', function (s) { return s.getKey(key); });
+        if (!has) { await snapPut(key, j); await snapPrune(); }
+      }
+    } else {
+      safeBar('이 브라우저는 저장 공간 사용이 제한돼 있어요. 기록이 사라질 수 있으니 자주 백업해 주세요.', '백업', function () { backupData(); });
+    }
+  } catch (e) { /* 보호 기능 실패가 앱을 막지 않게 */ }
+  return j;
+}
+var lastSavedCount = -1;
+async function safetyBeforeSave() {
+  var n = snapCount(bookObj());
+  if (lastSavedCount < 0) { var cur = await idbRun('kv', 'readonly', function (s) { return s.get('book'); }); lastSavedCount = snapCount(cur); }
+  if (!useLS && lastSavedCount >= 4 && n < lastSavedCount * 0.5) await snapNow('shrink');
+  lastSavedCount = n;
+}
+async function snapList() {
+  var keys = await idbRun('kv', 'readonly', function (s) { return s.getAllKeys(IDBKeyRange.bound(SNAP, SNAP + '\uffff')); });
+  var out = [];
+  for (var i = keys.length - 1; i >= 0; i--) { var k = keys[i]; var b = await idbRun('kv', 'readonly', function (s) { return s.get(k); }); if (b) out.push({ k: k, p: (b.parents || []).length, l: (b.larvae || []).length, t: (b.tips || []).length, at: b.savedAt || 0 }); }
+  return out;
+}
+function snapName(k) {
+  var m = /^snap:d:(.+)$/.exec(k); if (m) return m[1] + ' 하루 시작 상태';
+  m = /^snap:x:([^:]+:[^:]+:[^:]+\.\d+Z):(.+)$/.exec(k); var lab = { 'shrink': '기록이 크게 줄기 직전', 'pre-restore': '백업 복원 직전', 'pre-ls': '임시 저장분 합치기 직전' }[m ? m[2] : ''] || '보관본';
+  var d = m ? new Date(m[1]) : null; return (d && !isNaN(d) ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' · ' : '') + lab;
+}
+function snapsDlgHTML() {
+  return '<form data-form="none"><h2>자동 보관본에서 복구</h2><div id="snap-body" class="hint" style="margin:0">불러오는 중…</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
+}
+async function snapsFill() {
+  var box = document.getElementById('snap-body'); if (!box) return;
+  try {
+    var list = await snapList();
+    if (!list.length) { box.textContent = '아직 자동 보관본이 없어요. 앱을 열 때마다 하루에 한 번 자동으로 만들어요.'; return; }
+    box.innerHTML = '<p style="margin:0 0 8px">복구하면 지금 기록은 ‘복원 직전’ 보관본으로 따로 남겨 둬요. 사진은 그대로예요.</p><div style="display:grid;gap:8px">' + list.map(function (e) {
+      return '<button type="button" class="btn" style="text-align:left" data-act="snaprest" data-k="' + esc(e.k) + '"><b>' + esc(snapName(e.k)) + '</b><br><small>종충 ' + e.p + ' · 유충 ' + e.l + ' · 사육팁 ' + e.t + '</small></button>';
+    }).join('') + '</div>';
+  } catch (e) { box.textContent = '보관본을 읽지 못했어요.'; }
+}
+function snapsOpen() { openDlg({ type: 'snaps' }); setTimeout(snapsFill, 60); }
+async function snapRestore(t) {
+  if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.querySelector('small').textContent = '한 번 더 누르면 이 상태로 복구해요'; t.style.outline = '2px solid #b3261e'; return; }
+  try {
+    var b = await idbRun('kv', 'readonly', function (s) { return s.get(t.dataset.k); });
+    if (!b) { toast('보관본을 찾지 못했어요'); return; }
+    await snapNow('pre-restore');
+    S.loadFailed = false; var el = document.getElementById('safebar'); if (el) el.remove();
+    S.parents = b.parents || []; S.larvae = b.larvae || []; S.supplies = b.supplies || []; S.tips = b.tips || []; S.speciesPref = b.speciesPref || { custom: [], hidden: [] };
+    migBottles(); ensureMirrors(); lastSavedCount = -1;
+    await flushSave(); closeDlg(); location.hash = '#home'; render(); toast('보관본으로 복구했어요');
+  } catch (e) { wErr(e); }
+}
+
 // v1.62 사진 용량 점검: 전체 용량·큰 사진 목록·쓰이지 않는 사진 정리·큰 사진 줄이기
 var phmState = { items: [], busy: false };
 function phmRefIds() {
@@ -3115,6 +3227,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.70', '2026-12-30', '기록 보호 강화', ['기록을 읽지 못한 상태에서 저장하면 기존 기록이 덮어써질 수 있던 점을 막았어요. 읽기에 실패하면 저장을 멈추고 안내를 띄워요.', '하루에 한 번 자동 보관본을 만들고(최근 7일), 백업 복원 직전·기록이 크게 줄기 직전 상태도 보관해요. ⋯ 메뉴 → 백업·복원 → “자동 보관본에서 복구”에서 되돌릴 수 있어요.', '임시 저장 모드에 들어간 최신 기록이 있으면 자동으로 합쳐 와요. 저장에 실패하면 화면 위에 빨간 안내와 백업 버튼이 떠요.', '사용 팁에 “기록이 안 보일 때” 항목을 추가했어요.']],
+  ['v1.69', '2026-12-26', '체중 기록 수정', ['유충 체중 기록을 길게 누르면 날짜·령·체중·메모를 고칠 수 있어요. 잘못 입력한 령수나 무게를 지우지 않고 바로 고쳐요.']],
   ['v1.68', '2026-12-26', '측정 가이드', ['사육팁에 ‘측정 가이드 (체장·악폭·두폭)’를 기본으로 넣었어요. 측정 사진 3장과 함께 재는 방법, 입력 방법을 볼 수 있어요.']],
   ['v1.67', '2026-12-25', '종 삭제·표기 정리', ['종 이름을 길게 누르면 삭제 확인이 떠요. 안드로이드에서 길게 눌러도 반응하지 않던 경우를 고쳤어요. 이미 입력한 기록은 그대로예요.', '예전에 입력한 단독 ‘왕사슴벌레’가 종 목록·자동완성에 나오지 않도록 했어요(기록 자체는 그대로).']],
   ['v1.66', '2026-12-25', '종 목록 정리·개체 추가', ['종 선택 목록을 왕사슴벌레(순혈)·(극태)·(체장), 넓적사슴벌레, 넓적사슴벌레(단치), 걍·톱·참·애사슴벌레, 장수풍뎅이 순서로 정리했어요. 맨 끝 ＋로 종을 더 추가할 수 있어요.', '예전 ‘왕사슴벌레 극태’ 같은 기록은 ‘왕사슴벌레(극태)’로 자동 바뀌어요. 종을 직접 입력해도 띄어쓰기·괄호 차이는 같은 종으로 맞춰요.', '‘종충 추가’ 버튼과 창 제목을 ‘개체 추가’로 바꿨어요.']],
@@ -3191,6 +3305,7 @@ function histHTML() {
   return h + '</div><div class="acts"><button type="button" class="btn" data-act="close">닫기</button></div></form>';
 }
 var TIPS = [
+  ['기록이 안 보일 때', ['기록은 이 폰의 이 브라우저(또는 홈 화면 앱) 안에만 저장돼요. 크롬·삼성 인터넷·사파리와 홈 화면에 추가한 앱은 저장 공간이 서로 따로라서, 다른 곳에서 열면 비어 보일 수 있어요. 늘 쓰던 곳에서 열어 보세요.', '브라우저 방문 기록·사이트 데이터를 지우면 기록도 같이 지워져요. 지우기 전에 ⋯ 메뉴 → 백업으로 파일을 받아 두세요.', '⋯ 메뉴 → 백업·복원 → “자동 보관본에서 복구”에서 하루 한 번 자동으로 만든 보관본(최근 7일)과 복원 직전 상태로 되돌릴 수 있어요.', '앱이 기록을 읽지 못하면 기록을 지키려고 저장을 멈추고 빨간 안내를 띄워요. 새로 입력하지 말고 “다시 불러오기”를 눌러 주세요.']],
   ['처음 시작', ['아래 ＋ 버튼이나 홈의 “개체 추가 / 유충 추가”로 개체를 등록해요. 관리번호는 비워 두면 자동으로 붙어요.', '많은 개체는 ⋯ 메뉴 → 백업·복원·엑셀 → “엑셀 입력 양식”으로 한꺼번에 올릴 수 있어요.', '폰 브라우저 메뉴의 “홈 화면에 추가”를 하면 앱처럼 열려요.']],
   ['유충 기록', ['유충 상세에서 체중을 기록해요. 체중과 병 투입을 같이 기록할 수 있고, 병은 최대 5병까지 적어요.', '병 투입을 기록할 때 령(1·2·3령), 사육통 크기, 균사/톱밥을 골라요.', '왕사슴벌레·넓적사슴벌레는 체중을 넣으면 예상 성충 체장이 나와요(3령 후기 최대 체중 기준).', '“추천 사육 온도”는 병 투입 횟수와 경과일로 정해져요.']],
   ['종충·교배', ['수컷은 우화 후 3개월, 암컷은 6개월이 지나면 “교배 가능”이 표시돼요.', '교배 → 산란 세팅 → 세팅 해체 후 산란 결과를 기록해요. 해체 전에는 산란으로 세지 않아요.', '부모를 연결하면 혈통(F 세대)이 자동으로 계산돼요.']],
@@ -4369,6 +4484,16 @@ function migSpecies() {
   if (p) ['custom', 'hidden'].forEach(function (k) { if (p[k] && p[k].some(function (v) { return SPMAP[v]; })) { p[k] = p[k].map(function (v) { return SPMAP[v] || v; }); any = true; } });
   return any;
 }
+
+// v1.69 체중 기록 길게 눌러 수정
+var wLP = false, wTimer = 0;
+function wLongPress(li) { wLP = true; openDlg({ type: 'weight', id: li.dataset.lid, sub: li.dataset.wid }); }
+document.addEventListener('pointerdown', function (e) {
+  var li = e.target.closest && e.target.closest('li[data-wid]'); if (!li || e.target.closest('button')) return;
+  wLP = false; clearTimeout(wTimer); wTimer = setTimeout(function () { wLongPress(li); }, 500);
+});
+['pointerup', 'pointercancel', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { clearTimeout(wTimer); }, true); });
+document.addEventListener('contextmenu', function (e) { var li = e.target.closest && e.target.closest('li[data-wid]'); if (!li) return; e.preventDefault(); clearTimeout(wTimer); if (!wLP) wLongPress(li); });
 
 /* ---------- v1.53: 분양서 (개체 기록으로 자동 채움 → 수정 → 이미지 저장) ---------- */
 var BKW = 720, BKM = 28, BKS = 2;
