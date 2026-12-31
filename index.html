@@ -359,6 +359,8 @@ textarea { min-height: 96px; resize: vertical; }
 .hchip { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--accent-soft); color: inherit; text-decoration: none; white-space: nowrap; }
 .hchip small { color: var(--muted); }
 .hchip.more { color: var(--muted); }
+.hchip.busy { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.hchip.busy small { color: var(--warn); font-weight: 700; }
 
 .lnk { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 
@@ -502,7 +504,7 @@ const supOf = (id) => S.supplies.find((s) => s.id === id);
 const supName = (id, fallback) => { const s = supOf(id); return s ? s.name : (fallback || ''); };
 
 /* ---------- storage ---------- */
-const APP_VERSION = 'v1.70', APP_DATE = '2026-12-30';
+const APP_VERSION = 'v1.71', APP_DATE = '2026-12-31';
 /* 개인용 저장소: 이 폰 브라우저의 IndexedDB (사용할 수 없으면 localStorage) */
 const IDBN = 'rearing-personal';
 let idbP = null, useLS = false;
@@ -3227,6 +3229,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 }
 
 var HIST = [
+  ['v1.71', '2026-12-31', '산란세팅 중 표시', ['홈의 교배 가능 개체에서 이미 산란세팅 중인 암컷은 주황색 테두리 칩에 ‘산란세팅 중’ 글자가 붙고 맨 뒤로 가요.']],
   ['v1.70', '2026-12-30', '기록 보호 강화', ['기록을 읽지 못한 상태에서 저장하면 기존 기록이 덮어써질 수 있던 점을 막았어요. 읽기에 실패하면 저장을 멈추고 안내를 띄워요.', '하루에 한 번 자동 보관본을 만들고(최근 7일), 백업 복원 직전·기록이 크게 줄기 직전 상태도 보관해요. ⋯ 메뉴 → 백업·복원 → “자동 보관본에서 복구”에서 되돌릴 수 있어요.', '임시 저장 모드에 들어간 최신 기록이 있으면 자동으로 합쳐 와요. 저장에 실패하면 화면 위에 빨간 안내와 백업 버튼이 떠요.', '사용 팁에 “기록이 안 보일 때” 항목을 추가했어요.']],
   ['v1.69', '2026-12-26', '체중 기록 수정', ['유충 체중 기록을 길게 누르면 날짜·령·체중·메모를 고칠 수 있어요. 잘못 입력한 령수나 무게를 지우지 않고 바로 고쳐요.']],
   ['v1.68', '2026-12-26', '측정 가이드', ['사육팁에 ‘측정 가이드 (체장·악폭·두폭)’를 기본으로 넣었어요. 측정 사진 3장과 함께 재는 방법, 입력 방법을 볼 수 있어요.']],
@@ -3452,7 +3455,7 @@ function jellyDue(p) {
   return { days: d, due: d >= 7, date: j.date };
 }
 function hchips(items) {
-  var max = 6, h = items.slice(0, max).map(function (x) { return '<a class="hchip" href="' + x.href + '"><b>' + esc(x.id) + '</b>' + (x.note ? ' <small>' + esc(x.note) + '</small>' : '') + '</a>'; }).join('');
+  var max = 6, h = items.slice(0, max).map(function (x) { return '<a class="hchip' + (x.busy ? ' busy' : '') + '" href="' + x.href + '"><b>' + esc(x.id) + '</b>' + (x.note ? ' <small>' + esc(x.note) + '</small>' : '') + '</a>'; }).join('');
   if (items.length > max) h += '<span class="hchip more">+' + (items.length - max) + '</span>';
   return h;
 }
@@ -3466,14 +3469,15 @@ function todoHome(due, weigh) {
     jel: S.parents.map(function (p) { var j = jellyDue(p); return j && j.due ? { href: '#parent-' + enc2(p.id), id: p.id, note: j.days + '일', d: j.days } : null; }).filter(Boolean).sort(function (a, b) { return b.d - a.d; }),
     wt: weigh.map(function (x) { return { href: '#larva-' + enc2(x.l.id), id: x.l.id, note: x.never ? '미측정' : elap(x.days, '일') }; }),
     br: S.parents.map(function (p) { return [p, 'parent']; }).concat(S.larvae.map(function (l) { return [l, 'larva']; })).filter(function (e) { var b = breedInfo(e[0]); return b && b.ok; })
-      .map(function (e) { return { href: '#' + e[1] + '-' + enc2(e[0].id), id: e[0].id, note: e[0].sex === 'M' ? '♂' : '♀' }; })
+      .map(function (e) { var busy = e[1] === 'parent' && e[0].sex === 'F' && (e[0].spawns || []).some(function (x) { return spSt(e[0], x) === 'set'; }); return { href: '#' + e[1] + '-' + enc2(e[0].id), id: e[0].id, note: busy ? '♀ 산란세팅 중' : e[0].sex === 'M' ? '♂' : '♀', busy: busy }; })
+      .sort(function (a, b) { return (a.busy ? 1 : 0) - (b.busy ? 1 : 0); })
   };
   var h = '<section class="sec"><h2>지금 할 일</h2>';
   if (!items.due.length && !items.jel.length && !items.wt.length && !items.br.length) return h + '<p class="hint">급한 일이 없어요. 병 투입과 체중 측정이 모두 최근에 이뤄졌어요.</p></section>';
   if (items.due.length) h += hact('병 교체 시기', '마지막 병 투입 후 3개월 경과', items.due);
   if (items.jel.length) h += hact('젤리 교체', '마지막 교체 후 7일 경과', items.jel);
   if (items.wt.length) h += hact('체중 측정 필요', '마지막 측정 후 90일 이상 · 기록 없음 포함', items.wt);
-  if (items.br.length) h += hact('교배 가능 개체', '우화 후 수컷 3개월 · 암컷 6개월 경과', items.br, 'g');
+  if (items.br.length) h += hact('교배 가능 개체', '우화 후 수컷 3개월 · 암컷 6개월 경과' + (items.br.some(function (x) { return x.busy; }) ? ' · 주황색은 산란세팅 중' : ''), items.br, 'g');
   return h + '</section>';
 }
 function spawnTimeline() {
